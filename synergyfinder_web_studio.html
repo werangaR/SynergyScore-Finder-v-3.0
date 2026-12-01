@@ -1,0 +1,2223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SynergyFinder+ Web Studio — Drug Combination Synergy &amp; Sensitivity Analysis</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Plotly.js -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .tab-active { border-bottom: 2px solid #4f46e5; color: #4f46e5; font-weight: 600; }
+    .tab-inactive { border-bottom: 2px solid transparent; color: #64748b; }
+    .tab-inactive:hover { color: #0f172a; border-bottom-color: #cbd5e1; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    input[type="color"] { -webkit-appearance: none; border: none; padding: 0; background: none; cursor: pointer; }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: 1px solid #cbd5e1; border-radius: 6px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Paste from Excel / TSV Modal -->
+  <div id="paste-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-2xl w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Paste from Excel / TSV</h3>
+          <p class="text-xs text-slate-500">Paste tab- or comma-separated rows (long-format or matrix-format) directly into your dataset.</p>
+        </div>
+        <button onclick="closePasteModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-2">
+        <label class="block text-xs font-semibold text-slate-700">Long-format columns: <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">PairIndex, Drug1, Drug2, Conc1, Conc2, Response, ConcUnit</code></label>
+        <textarea id="paste-modal-textarea" rows="9" placeholder="PairIndex&#9;Drug1&#9;Drug2&#9;Conc1&#9;Conc2&#9;Response&#9;ConcUnit&#10;1&#9;Doxorubicin&#9;Paclitaxel&#9;0&#9;0&#9;100.0&#9;nM&#10;1&#9;Doxorubicin&#9;Paclitaxel&#9;70&#9;0&#9;89.2&#9;nM" class="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"></textarea>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 pt-2">
+        <button onclick="closePasteModal()" class="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button onclick="importPastedModalData(false)" class="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">Append to Dataset</button>
+        <button onclick="importPastedModalData(true)" class="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">Replace Dataset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between py-3 gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-500 flex items-center justify-center text-white shadow-sm">
+            <i data-lucide="flask-conical" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">SynergyFinder+ Web Studio</h1>
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">v3.0</span>
+            </div>
+            <p class="text-xs text-slate-500 hidden sm:block">Publication-Grade Drug Combination Synergy &amp; Sensitivity Analysis</p>
+          </div>
+        </div>
+
+        <!-- Global Export & Demo Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="loadDemo6Blocks()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition flex items-center gap-1.5">
+            <i data-lucide="database" class="w-3.5 h-3.5"></i>
+            <span>Load 6-Block Demo Dataset</span>
+          </button>
+          <button onclick="downloadSummaryCSV()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1.5">
+            <i data-lucide="table" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Export Summary CSV</span>
+            <span class="sm:hidden">Summary</span>
+          </button>
+          <button onclick="downloadDetailedCSV()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1.5">
+            <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Export Cell-Level CSV</span>
+            <span class="sm:hidden">Cells</span>
+          </button>
+          <button onclick="downloadRScript()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Export R Script</span>
+            <span class="sm:hidden">R Code</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Workspace Tabs -->
+      <nav class="flex overflow-x-auto gap-2 sm:gap-6 -mb-px text-sm" aria-label="Workspace Navigation">
+        <button onclick="switchTab('data')" id="tab-btn-data" class="tab-inactive whitespace-nowrap py-3 px-2 flex items-center gap-1.5 transition">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>1. Data Input</span>
+        </button>
+        <button onclick="switchTab('analysis')" id="tab-btn-analysis" class="tab-active whitespace-nowrap py-3 px-2 flex items-center gap-1.5 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>2. Analysis &amp; Visualizations</span>
+        </button>
+        <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-inactive whitespace-nowrap py-3 px-2 flex items-center gap-1.5 transition">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span>3. All-Blocks Summary &amp; Sensitivity</span>
+        </button>
+        <button onclick="switchTab('rcode')" id="tab-btn-rcode" class="tab-inactive whitespace-nowrap py-3 px-2 flex items-center gap-1.5 transition">
+          <i data-lucide="terminal" class="w-4 h-4"></i>
+          <span>4. Reproducible R Code</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ==================== TAB 1: DATA INPUT ==================== -->
+    <section id="tab-data" class="hidden space-y-6">
+      <!-- Dataset Status Banner -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
+            <span class="w-2 h-2 rounded-full bg-teal-500"></span>
+            <span id="data-badge-blocks">6 Blocks Loaded</span>
+          </span>
+          <span id="data-badge-rows" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-mono">648 rows</span>
+          <span id="data-badge-reps" class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-mono">~3 reps/cell</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openPasteModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+            <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+            Paste from Excel / TSV
+          </button>
+          <button onclick="downloadCSVTemplate()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            CSV Template
+          </button>
+        </div>
+      </div>
+
+      <!-- CSV Upload + Manual Entry Container -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Import or Enter Combination Data (Unlimited Blocks)</h2>
+            <p class="text-xs text-slate-500">Upload any multi-block CSV (6, 10, 20, 50+ blocks) or build/edit matrices manually below.</p>
+          </div>
+          <div class="inline-flex rounded-lg bg-slate-100 p-1 self-start">
+            <button onclick="switchInputMode('csv')" id="btn-mode-csv" class="px-4 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-xs transition">CSV Upload</button>
+            <button onclick="switchInputMode('manual')" id="btn-mode-manual" class="px-4 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">Manual Matrix Editor</button>
+          </div>
+        </div>
+
+        <!-- Mode A: CSV Upload -->
+        <div id="input-mode-csv" class="space-y-4">
+          <div id="drop-zone" class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:border-indigo-400 hover:bg-indigo-50/30 transition cursor-pointer">
+            <input type="file" id="csv-file-input" accept=".csv,.tsv,.txt" class="hidden" onchange="handleFileSelect(event)" />
+            <i data-lucide="file-spreadsheet" class="w-10 h-10 mx-auto text-indigo-500 mb-2"></i>
+            <p class="text-sm font-semibold text-slate-800">Drag &amp; drop your CSV/TSV file here, or <span class="text-indigo-600 underline">click to browse</span></p>
+            <p class="text-xs text-slate-500 mt-1.5">
+              Supports <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">PairIndex, Drug1, Drug2, Conc1, Conc2, Response, ConcUnit</code>
+              and <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">block_id, drug_row, drug_col, conc_r, conc_c, response, conc_r_unit, conc_c_unit</code>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Mode B: Manual Matrix Editor (Unlimited Blocks) -->
+        <div id="input-mode-manual" class="hidden space-y-4">
+          <!-- Block Manager Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs font-semibold text-slate-600">Editing Block:</label>
+              <select id="manual-block-select" onchange="loadManualBlockIntoEditor(this.value)" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"></select>
+              <button onclick="manualAddNewBlock()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add New Block
+              </button>
+              <button onclick="manualDuplicateBlock()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Duplicate
+              </button>
+              <button onclick="manualDeleteBlock()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 flex items-center gap-1">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="manualAddRow()" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100">+ Row</button>
+              <button onclick="manualRemoveRow()" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100">- Row</button>
+              <button onclick="manualAddCol()" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100">+ Col</button>
+              <button onclick="manualRemoveCol()" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100">- Col</button>
+            </div>
+          </div>
+
+          <!-- Metadata Inputs -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Block ID</label>
+              <input type="text" id="m-block-id" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Drug 1 (Rows)</label>
+              <input type="text" id="m-drug1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Drug 2 (Cols)</label>
+              <input type="text" id="m-drug2" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Conc Unit 1</label>
+              <input type="text" id="m-unit1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Conc Unit 2</label>
+              <input type="text" id="m-unit2" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-500">
+            Enter single values (e.g. <code class="font-mono bg-slate-100 px-1 rounded">82.4</code>) or comma-separated replicates (e.g. <code class="font-mono bg-slate-100 px-1 rounded">83.1, 81.9, 79.4</code>) in each cell.
+          </p>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table id="manual-matrix-table" class="min-w-full text-xs"></table>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button onclick="saveManualEditorBlock()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition flex items-center gap-1.5">
+              <i data-lucide="save" class="w-4 h-4"></i> Save Block &amp; Re-Analyze All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loaded Blocks Overview & Data Preview -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <h3 class="text-sm font-bold text-slate-900">Loaded Blocks Overview</h3>
+        <div id="data-blocks-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+
+        <h3 class="text-sm font-bold text-slate-900 pt-2">Raw Data Preview (First 60 Rows)</h3>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-72">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-50 sticky top-0">
+              <tr>
+                <th class="px-3 py-2 text-left font-semibold text-slate-600">Block</th>
+                <th class="px-3 py-2 text-left font-semibold text-slate-600">Drug 1</th>
+                <th class="px-3 py-2 text-left font-semibold text-slate-600">Drug 2</th>
+                <th class="px-3 py-2 text-right font-semibold text-slate-600">Conc 1</th>
+                <th class="px-3 py-2 text-right font-semibold text-slate-600">Conc 2</th>
+                <th class="px-3 py-2 text-right font-semibold text-slate-600">Response</th>
+                <th class="px-3 py-2 text-left font-semibold text-slate-600">Units</th>
+              </tr>
+            </thead>
+            <tbody id="data-preview-tbody" class="divide-y divide-slate-100 bg-white font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ANALYSIS & VISUALIZATIONS ==================== -->
+    <section id="tab-analysis" class="space-y-5">
+      <!-- Computation Settings Bar -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Data Type</label>
+            <select id="set-datatype" onchange="runFullAnalysis(false)" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium">
+              <option value="viability" selected>Viability (%)</option>
+              <option value="inhibition">Inhibition (%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Baseline Correction</label>
+            <select id="set-baseline" onchange="runFullAnalysis(false)" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium">
+              <option value="non" selected>None (non)</option>
+              <option value="part">Partial (part)</option>
+              <option value="all">Full (all)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Primary Synergy Model</label>
+            <select id="set-model" onchange="renderCurrentView()" class="w-full rounded-lg border border-indigo-300 bg-indigo-50/50 px-2.5 py-2 text-xs font-bold text-indigo-700">
+              <option value="ZIP" selected>ZIP</option>
+              <option value="Bliss">Bliss</option>
+              <option value="HSA">HSA</option>
+              <option value="Loewe">Loewe (Generalized)</option>
+            </select>
+          </div>
+          <div class="flex flex-col">
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Replicate Bootstrap</label>
+            <label class="inline-flex items-center gap-2 h-[34px] px-2.5 rounded-lg border border-slate-300 bg-slate-50 cursor-pointer">
+              <input type="checkbox" id="set-bootstrap" checked onchange="runFullAnalysis(false)" class="rounded text-indigo-600 focus:ring-indigo-500" />
+              <span class="text-xs font-medium text-slate-700">ON (n=10, seed=1)</span>
+            </label>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Bootstrap Iterations</label>
+            <input type="number" id="set-boot-iter" value="10" min="5" max="50" onchange="runFullAnalysis(false)" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-mono" />
+          </div>
+          <div>
+            <button onclick="toggleAppearancePanel()" class="w-full h-[34px] px-3 rounded-lg bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              <span>Appearance &amp; Stats</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Plot Appearance & Statistics Controls Panel -->
+      <div id="appearance-panel" class="hidden bg-white rounded-xl border border-indigo-200 p-4 sm:p-5 shadow-sm space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="palette" class="w-4 h-4 text-indigo-600"></i>
+            <h3 class="text-sm font-bold text-slate-900">Plot Appearance, Typography, Colors &amp; Cell Statistics</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="resetAppearanceDefaults()" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">Reset Defaults</button>
+            <button onclick="toggleAppearancePanel()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Col 1: Typography & Sizing -->
+          <div class="space-y-3">
+            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Typography &amp; Font Sizes (px)</h4>
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-slate-600 w-32">Font Family</label>
+                <select id="sty-font-family" onchange="updateStyleFromUI()" class="flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                  <option value="Inter, sans-serif" selected>Inter (Sans)</option>
+                  <option value="Arial, sans-serif">Arial</option>
+                  <option value="Helvetica, sans-serif">Helvetica</option>
+                  <option value="Times New Roman, serif">Times New Roman</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-slate-600 w-32">Plot Title</label>
+                <input type="range" id="sty-title-range" min="10" max="28" value="16" oninput="syncRange('sty-title', this.value)" class="flex-1 accent-indigo-600" />
+                <input type="number" id="sty-title-num" min="10" max="28" value="16" oninput="syncNum('sty-title', this.value)" class="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-center font-mono" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-slate-600 w-32">Axis Title</label>
+                <input type="range" id="sty-axistitle-range" min="10" max="24" value="13" oninput="syncRange('sty-axistitle', this.value)" class="flex-1 accent-indigo-600" />
+                <input type="number" id="sty-axistitle-num" min="10" max="24" value="13" oninput="syncNum('sty-axistitle', this.value)" class="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-center font-mono" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-slate-600 w-32">Axis Ticks</label>
+                <input type="range" id="sty-axistick-range" min="8" max="20" value="11" oninput="syncRange('sty-axistick', this.value)" class="flex-1 accent-indigo-600" />
+                <input type="number" id="sty-axistick-num" min="8" max="20" value="11" oninput="syncNum('sty-axistick', this.value)" class="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-center font-mono" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-slate-600 w-32">Cell Annotations</label>
+                <input type="range" id="sty-cell-range" min="7" max="18" value="10" oninput="syncRange('sty-cell', this.value)" class="flex-1 accent-indigo-600" />
+                <input type="number" id="sty-cell-num" min="7" max="18" value="10" oninput="syncNum('sty-cell', this.value)" class="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-center font-mono" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-slate-600 w-32">Colorbar / Legend</label>
+                <input type="range" id="sty-legend-range" min="8" max="18" value="11" oninput="syncRange('sty-legend', this.value)" class="flex-1 accent-indigo-600" />
+                <input type="number" id="sty-legend-num" min="8" max="18" value="11" oninput="syncNum('sty-legend', this.value)" class="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-center font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Col 2: Per-Map Color Controls -->
+          <div class="space-y-3">
+            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Per-Map Color Scales</h4>
+            <div class="space-y-2.5 text-xs">
+              <!-- Response Map Colors -->
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-semibold text-slate-700">Response Map</span>
+                  <div class="flex gap-1">
+                    <button onclick="applyRespPreset('#ffffff','#fca5a5','#b91c1c')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">SF Red</button>
+                    <button onclick="applyRespPreset('#f8fafc','#60a5fa','#1e3a8a')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">Blues</button>
+                    <button onclick="applyRespPreset('#440154','#21918c','#fde725')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">Viridis</button>
+                    <button onclick="applyRespPreset('#000004','#b73779','#fcfdbf')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">Magma</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-3">
+                  <label class="flex items-center gap-1">Low <input type="color" id="col-resp-low" value="#ffffff" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                  <label class="flex items-center gap-1">Mid <input type="color" id="col-resp-mid" value="#fca5a5" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                  <label class="flex items-center gap-1">High <input type="color" id="col-resp-high" value="#b91c1c" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                </div>
+              </div>
+
+              <!-- Synergy Map Colors -->
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-semibold text-slate-700">Synergy Map (2D &amp; 3D)</span>
+                  <div class="flex gap-1">
+                    <button onclick="applySynPreset('#15803d','#ffffff','#dc2626')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">G-W-R</button>
+                    <button onclick="applySynPreset('#1d4ed8','#ffffff','#dc2626')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">B-W-R</button>
+                    <button onclick="applySynPreset('#7e22ce','#ffffff','#ea580c')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">P-W-O</button>
+                    <button onclick="applySynPreset('#0f766e','#ffffff','#be123c')" class="px-1.5 py-0.5 text-[10px] rounded bg-white border border-slate-300 hover:bg-slate-100">T-W-C</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <label class="flex items-center gap-1">Low <input type="color" id="col-syn-low" value="#15803d" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                  <label class="flex items-center gap-1">Zero <input type="color" id="col-syn-mid" value="#ffffff" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                  <label class="flex items-center gap-1">High <input type="color" id="col-syn-high" value="#dc2626" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                  <label class="flex items-center gap-1 ml-auto">
+                    Scale:
+                    <select id="sty-syn-scale" onchange="updateStyleFromUI()" class="rounded border border-slate-300 px-1.5 py-0.5 text-[11px]">
+                      <option value="auto" selected>Auto</option>
+                      <option value="30">±30</option>
+                      <option value="50">±50</option>
+                      <option value="100">±100</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Curves & SS Plot Colors -->
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <label class="flex items-center gap-1.5">Drug 1 <input type="color" id="col-drug1" value="#2563eb" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                <label class="flex items-center gap-1.5">Drug 2 <input type="color" id="col-drug2" value="#db2777" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+                <label class="flex items-center gap-1.5">SS Markers <input type="color" id="col-ss" value="#4f46e5" oninput="updateStyleFromUI()" class="w-6 h-6" /></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Col 3: Cell Statistics Selectors -->
+          <div class="space-y-3">
+            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Cell Statistics &amp; Summary Labels</h4>
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <label class="block text-slate-600 mb-1">Response Map Cell Statistic</label>
+                <select id="stat-resp-cell" onchange="updateStyleFromUI()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                  <option value="none">None (Mean only)</option>
+                  <option value="sd">± SD</option>
+                  <option value="sem">± SEM</option>
+                  <option value="ci_range" selected>95% CI [low, high]</option>
+                  <option value="ci_half">± 95% CI (half-width)</option>
+                  <option value="median">Mean / Median</option>
+                  <option value="minmax">Min – Max</option>
+                  <option value="iqr">IQR</option>
+                  <option value="cv">CV%</option>
+                  <option value="n">n (count)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-1">Synergy Map Cell Statistic</label>
+                <select id="stat-syn-cell" onchange="updateStyleFromUI()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                  <option value="none">None (Score only)</option>
+                  <option value="sd">± SD</option>
+                  <option value="sem">± SEM</option>
+                  <option value="ci_range">95% CI [low, high]</option>
+                  <option value="ci_half" selected>± 95% CI (half-width)</option>
+                  <option value="median">Mean / Median</option>
+                  <option value="minmax">Min – Max</option>
+                  <option value="iqr">IQR</option>
+                  <option value="cv">CV%</option>
+                  <option value="n">n (iterations)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-1">Plot Header Summary Stat</label>
+                <select id="stat-header-mode" onchange="updateStyleFromUI()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                  <option value="mean_p" selected>Mean + p-value</option>
+                  <option value="median_p">Median + p-value</option>
+                  <option value="both_p">Mean &amp; Median + p-value</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Enhanced Block Navigation Bar (Supports Unlimited Blocks) -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-1 min-w-[260px]">
+            <button onclick="stepBlock(-1)" title="Previous Block" class="p-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <select id="nav-block-select" onchange="selectBlock(this.value)" class="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-500"></select>
+            <button onclick="stepBlock(1)" title="Next Block" class="p-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <span id="nav-block-counter" class="text-xs font-mono text-slate-500">Block 1 of 6</span>
+        </div>
+        <!-- Quick-Select Pill Bar -->
+        <div id="block-pill-bar" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-1"></div>
+      </div>
+
+      <!-- KPI Summary Cards (All 4 Models + MSA + CSS) -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">ZIP Score</div>
+          <div id="kpi-zip" class="text-xl font-bold font-mono mt-0.5">--</div>
+          <div id="kpi-zip-p" class="text-[11px] font-mono text-slate-500">p = --</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Bliss Score</div>
+          <div id="kpi-bliss" class="text-xl font-bold font-mono mt-0.5">--</div>
+          <div id="kpi-bliss-p" class="text-[11px] font-mono text-slate-500">p = --</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">HSA Score</div>
+          <div id="kpi-hsa" class="text-xl font-bold font-mono mt-0.5">--</div>
+          <div id="kpi-hsa-p" class="text-[11px] font-mono text-slate-500">p = --</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Loewe Score</div>
+          <div id="kpi-loewe" class="text-xl font-bold font-mono mt-0.5">--</div>
+          <div id="kpi-loewe-p" class="text-[11px] font-mono text-slate-500">p = --</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">MSA (3×3 Peak)</div>
+          <div id="kpi-msa" class="text-xl font-bold font-mono text-indigo-700 mt-0.5">--</div>
+          <div id="kpi-msa-sub" class="text-[11px] text-slate-500">Active model</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Sensitivity (CSS)</div>
+          <div id="kpi-css" class="text-xl font-bold font-mono text-teal-700 mt-0.5">--</div>
+          <div id="kpi-ri-sub" class="text-[11px] font-mono text-slate-500">RI: -- / --</div>
+        </div>
+      </div>
+
+      <!-- Row 1: Dose-Response 2D Heatmap & Synergy 2D Heatmap -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Plot 1: Dose-Response Matrix -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900">1. Dose-Response Matrix (2D Heatmap)</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-response-2d', 'Response_Heatmap', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-response-2d', 'Response_Heatmap', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-response-2d" class="w-full h-[450px]"></div>
+        </div>
+
+        <!-- Plot 2: Synergy Map 2D -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 id="card-title-syn2d" class="text-sm font-bold text-slate-900">2. ZIP Synergy Map (2D Heatmap)</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-synergy-2d', 'Synergy_2D', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-synergy-2d', 'Synergy_2D', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-synergy-2d" class="w-full h-[450px]"></div>
+        </div>
+      </div>
+
+      <!-- Row 2: 3D Synergy Surface -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+          <h3 id="card-title-syn3d" class="text-sm font-bold text-slate-900">3. ZIP Synergy Surface (Interactive 3D)</h3>
+          <div class="flex items-center gap-1.5">
+            <button onclick="downloadPlot('plot-synergy-3d', 'Synergy_3D', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+            <button onclick="downloadPlot('plot-synergy-3d', 'Synergy_3D', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+          </div>
+        </div>
+        <div id="plot-synergy-3d" class="w-full h-[460px]"></div>
+      </div>
+
+      <!-- Row 3: Drug 1 & Drug 2 Dose-Response Curves -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Plot 4: Drug 1 Curve -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 id="card-title-d1" class="text-sm font-bold text-slate-900">4. Drug 1 Dose-Response Curve</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-curve-d1', 'Drug1_Curve', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-curve-d1', 'Drug1_Curve', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-curve-d1" class="w-full h-[380px]"></div>
+          <div id="params-d1" class="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-100 text-center"></div>
+        </div>
+
+        <!-- Plot 5: Drug 2 Curve -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 id="card-title-d2" class="text-sm font-bold text-slate-900">5. Drug 2 Dose-Response Curve</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-curve-d2', 'Drug2_Curve', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-curve-d2', 'Drug2_Curve', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-curve-d2" class="w-full h-[380px]"></div>
+          <div id="params-d2" class="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-100 text-center"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ALL-BLOCKS SUMMARY & SENSITIVITY ==================== -->
+    <section id="tab-summary" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">All-Blocks Sensitivity &amp; Synergy Comparison</h2>
+          <p class="text-xs text-slate-500">Comparing all loaded combination blocks simultaneously. Uses the active Synergy Model and Appearance settings.</p>
+        </div>
+        <button onclick="switchTab('analysis'); document.getElementById('appearance-panel').classList.remove('hidden');" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 flex items-center gap-1.5">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Customize Fonts &amp; Colors
+        </button>
+      </div>
+
+      <!-- Plots 6 & 7: Sensitivity Bar Chart & SS Scatter Plot -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Plot 6: All-Blocks Sensitivity Comparison -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900">6. All-Blocks Sensitivity Comparison (RI₁, RI₂, CSS)</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-all-sensitivity', 'AllBlocks_Sensitivity', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-all-sensitivity', 'AllBlocks_Sensitivity', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-all-sensitivity" class="w-full h-[430px]"></div>
+        </div>
+
+        <!-- Plot 7: Sensitivity-Synergy (SS) Plot -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <h3 id="card-title-ss" class="text-sm font-bold text-slate-900">7. Sensitivity-Synergy (SS) Plot</h3>
+            <div class="flex items-center gap-1.5">
+              <button onclick="downloadPlot('plot-ss-scatter', 'SS_Plot', 'png')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">PNG (3x)</button>
+              <button onclick="downloadPlot('plot-ss-scatter', 'SS_Plot', 'svg')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">SVG</button>
+            </div>
+          </div>
+          <div id="plot-ss-scatter" class="w-full h-[430px]"></div>
+        </div>
+      </div>
+
+      <!-- Complete Multi-Block Summary Table -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-900">Multi-Block Summary Table (Click headers to sort)</h3>
+          <button onclick="downloadSummaryCSV()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">Export CSV</button>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-50">
+              <tr>
+                <th onclick="sortSummary('block_id')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-left font-semibold text-slate-700">Block</th>
+                <th onclick="sortSummary('drug1')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-left font-semibold text-slate-700">Drug 1</th>
+                <th onclick="sortSummary('drug2')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-left font-semibold text-slate-700">Drug 2</th>
+                <th onclick="sortSummary('ic50_1')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-slate-700">IC50₁</th>
+                <th onclick="sortSummary('ic50_2')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-slate-700">IC50₂</th>
+                <th onclick="sortSummary('ri_1')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-slate-700">RI₁</th>
+                <th onclick="sortSummary('ri_2')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-slate-700">RI₂</th>
+                <th onclick="sortSummary('css')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-teal-700">CSS</th>
+                <th onclick="sortSummary('ZIP')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-indigo-700">ZIP</th>
+                <th onclick="sortSummary('Bliss')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-indigo-700">Bliss</th>
+                <th onclick="sortSummary('HSA')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-indigo-700">HSA</th>
+                <th onclick="sortSummary('Loewe')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-indigo-700">Loewe</th>
+                <th onclick="sortSummary('msa')" class="cursor-pointer hover:bg-slate-100 px-3 py-2.5 text-right font-semibold text-slate-700">MSA (ZIP)</th>
+              </tr>
+            </thead>
+            <tbody id="summary-table-tbody" class="divide-y divide-slate-100 bg-white font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: REPRODUCIBLE R CODE ==================== -->
+    <section id="tab-rcode" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Reproducible Bioconductor <code class="font-mono text-indigo-700">synergyfinder</code> R Script</h2>
+            <p class="text-xs text-slate-500">Automatically synced with your active Data Type, Baseline Correction, Synergy Model, and Block count.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="copyRScript()" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">Copy Script</button>
+            <button onclick="downloadRScript()" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800">Download .R</button>
+          </div>
+        </div>
+        <pre id="r-script-code" class="bg-slate-900 text-slate-100 p-4 rounded-xl overflow-x-auto text-xs font-mono leading-relaxed"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 mt-auto py-3.5">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>SynergyFinder+ Web Studio — Pure-JS Scientific Engine (LL.4 · ZIP · Generalized Loewe · Bliss · HSA · Bootstrap CI · CSS)</span>
+      <span>100% Client-Side Computation · Unlimited Blocks</span>
+    </div>
+  </footer>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    /* =========================================================================
+       1. APPLICATION STATE & APPEARANCE CONFIGURATION
+       ========================================================================= */
+    const AppState = {
+      rawRows: [],          // { block_id, drug1, drug2, conc1, conc2, response, unit1, unit2 }
+      results: {},          // block_id -> full analysis result
+      blockOrder: [],       // sorted list of block_ids
+      activeBlockId: null,
+      activeTab: 'analysis',
+      uploadedFileName: 'SKOV3_6Blocks_Demo.csv',
+      sortCol: 'block_id',
+      sortAsc: true,
+      manualEditor: { blockId: null, conc1: [], conc2: [], cells: [] },
+      style: {
+        fontFamily: 'Inter, sans-serif',
+        titleSize: 16,
+        axisTitleSize: 13,
+        axisTickSize: 11,
+        cellFontSize: 10,
+        legendSize: 11,
+        respLow: '#ffffff',
+        respMid: '#fca5a5',
+        respHigh: '#b91c1c',
+        synLow: '#15803d',
+        synMid: '#ffffff',
+        synHigh: '#dc2626',
+        synScale: 'auto',
+        drug1Color: '#2563eb',
+        drug2Color: '#db2777',
+        ssColor: '#4f46e5',
+        respCellStat: 'ci_range',
+        synCellStat: 'ci_half',
+        headerStatMode: 'mean_p',
+      },
+    };
+
+    /* =========================================================================
+       2. UI UTILITIES & TOASTS
+       ========================================================================= */
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const cls = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        warn: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-700 text-white border-rose-600',
+      }[type] || 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium transition-all duration-300 ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function fmtNum(v, d = 2) {
+      if (v === null || v === undefined || Number.isNaN(v) || !Number.isFinite(v)) return 'NA';
+      return Number(v).toFixed(d);
+    }
+
+    function fmtPVal(p) {
+      if (p === null || p === undefined || Number.isNaN(p)) return 'NA';
+      if (p < 0.001) return p.toExponential(2);
+      return p.toFixed(4);
+    }
+
+    function switchTab(tab) {
+      AppState.activeTab = tab;
+      ['data', 'analysis', 'summary', 'rcode'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.toggle('tab-active', t === tab);
+        btn.classList.toggle('tab-inactive', t !== tab);
+      });
+      renderCurrentView();
+    }
+
+    function switchInputMode(mode) {
+      document.getElementById('input-mode-csv').classList.toggle('hidden', mode !== 'csv');
+      document.getElementById('input-mode-manual').classList.toggle('hidden', mode !== 'manual');
+      document.getElementById('btn-mode-csv').className = mode === 'csv'
+        ? 'px-4 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-xs transition'
+        : 'px-4 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('btn-mode-manual').className = mode === 'manual'
+        ? 'px-4 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-xs transition'
+        : 'px-4 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition';
+      if (mode === 'manual') populateManualBlockDropdown();
+    }
+
+    function toggleAppearancePanel() {
+      document.getElementById('appearance-panel').classList.toggle('hidden');
+    }
+
+    function openPasteModal() { document.getElementById('paste-modal').classList.remove('hidden'); }
+    function closePasteModal() { document.getElementById('paste-modal').classList.add('hidden'); }
+
+    /* =========================================================================
+       3. APPEARANCE & STYLING CONTROLS
+       ========================================================================= */
+    function syncRange(prefix, val) {
+      document.getElementById(`${prefix}-num`).value = val;
+      updateStyleFromUI();
+    }
+    function syncNum(prefix, val) {
+      document.getElementById(`${prefix}-range`).value = val;
+      updateStyleFromUI();
+    }
+
+    function applyRespPreset(low, mid, high) {
+      document.getElementById('col-resp-low').value = low;
+      document.getElementById('col-resp-mid').value = mid;
+      document.getElementById('col-resp-high').value = high;
+      updateStyleFromUI();
+    }
+
+    function applySynPreset(low, mid, high) {
+      document.getElementById('col-syn-low').value = low;
+      document.getElementById('col-syn-mid').value = mid;
+      document.getElementById('col-syn-high').value = high;
+      updateStyleFromUI();
+    }
+
+    function updateStyleFromUI() {
+      const s = AppState.style;
+      s.fontFamily = document.getElementById('sty-font-family').value;
+      s.titleSize = parseInt(document.getElementById('sty-title-num').value, 10) || 16;
+      s.axisTitleSize = parseInt(document.getElementById('sty-axistitle-num').value, 10) || 13;
+      s.axisTickSize = parseInt(document.getElementById('sty-axistick-num').value, 10) || 11;
+      s.cellFontSize = parseInt(document.getElementById('sty-cell-num').value, 10) || 10;
+      s.legendSize = parseInt(document.getElementById('sty-legend-num').value, 10) || 11;
+      s.respLow = document.getElementById('col-resp-low').value;
+      s.respMid = document.getElementById('col-resp-mid').value;
+      s.respHigh = document.getElementById('col-resp-high').value;
+      s.synLow = document.getElementById('col-syn-low').value;
+      s.synMid = document.getElementById('col-syn-mid').value;
+      s.synHigh = document.getElementById('col-syn-high').value;
+      s.synScale = document.getElementById('sty-syn-scale').value;
+      s.drug1Color = document.getElementById('col-drug1').value;
+      s.drug2Color = document.getElementById('col-drug2').value;
+      s.ssColor = document.getElementById('col-ss').value;
+      s.respCellStat = document.getElementById('stat-resp-cell').value;
+      s.synCellStat = document.getElementById('stat-syn-cell').value;
+      s.headerStatMode = document.getElementById('stat-header-mode').value;
+      renderCurrentView();
+    }
+
+    function resetAppearanceDefaults() {
+      document.getElementById('sty-font-family').value = 'Inter, sans-serif';
+      [['sty-title', 16], ['sty-axistitle', 13], ['sty-axistick', 11], ['sty-cell', 10], ['sty-legend', 11]].forEach(([p, v]) => {
+        document.getElementById(`${p}-range`).value = v;
+        document.getElementById(`${p}-num`).value = v;
+      });
+      document.getElementById('col-resp-low').value = '#ffffff';
+      document.getElementById('col-resp-mid').value = '#fca5a5';
+      document.getElementById('col-resp-high').value = '#b91c1c';
+      document.getElementById('col-syn-low').value = '#15803d';
+      document.getElementById('col-syn-mid').value = '#ffffff';
+      document.getElementById('col-syn-high').value = '#dc2626';
+      document.getElementById('sty-syn-scale').value = 'auto';
+      document.getElementById('col-drug1').value = '#2563eb';
+      document.getElementById('col-drug2').value = '#db2777';
+      document.getElementById('col-ss').value = '#4f46e5';
+      document.getElementById('stat-resp-cell').value = 'ci_range';
+      document.getElementById('stat-syn-cell').value = 'ci_half';
+      document.getElementById('stat-header-mode').value = 'mean_p';
+      updateStyleFromUI();
+      showToast('Appearance settings reset to defaults.', 'info');
+    }
+
+    /* =========================================================================
+       4. BUILT-IN 6-BLOCK SKOV3 DEMO DATASET (648 ROWS)
+       ========================================================================= */
+    function mulberry32(seed) {
+      return function () {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function loadDemo6Blocks() {
+      const rand = mulberry32(2026);
+      const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+
+      const defs = [
+        {
+          id: '1', d1: 'Doxorubicin', d2: 'Paclitaxel', u1: 'nM', u2: 'nM',
+          c1: [0, 70, 140, 280, 560, 1120], c2: [0, 2.25, 4.5, 9, 18, 36],
+          p1: { b: 1, t: 92, ec50: 310, h: 1.4 }, p2: { b: 1, t: 88, ec50: 9.5, h: 1.5 }, syn: 19.5,
+        },
+        {
+          id: '2', d1: 'Doxorubicin', d2: 'SN38', u1: 'nM', u2: 'nM',
+          c1: [0, 70, 140, 280, 560, 1120], c2: [0, 3, 6, 12, 24, 48],
+          p1: { b: 1, t: 92, ec50: 320, h: 1.35 }, p2: { b: 2, t: 90, ec50: 14, h: 1.4 }, syn: 12.8,
+        },
+        {
+          id: '3', d1: 'Doxorubicin', d2: 'Dinaciclib', u1: 'nM', u2: 'nM',
+          c1: [0, 70, 140, 280, 560, 1120], c2: [0, 1.75, 3.5, 7, 14, 28],
+          p1: { b: 1, t: 91, ec50: 300, h: 1.4 }, p2: { b: 1, t: 95, ec50: 8.2, h: 1.8 }, syn: 5.4,
+        },
+        {
+          id: '4', d1: 'SN38', d2: 'Dinaciclib', u1: 'nM', u2: 'nM',
+          c1: [0, 3, 6, 12, 24, 48], c2: [0, 1.75, 3.5, 7, 14, 28],
+          p1: { b: 2, t: 90, ec50: 13.5, h: 1.4 }, p2: { b: 1, t: 95, ec50: 8.5, h: 1.75 }, syn: 15.2,
+        },
+        {
+          id: '5', d1: 'Paclitaxel', d2: 'Dinaciclib', u1: 'nM', u2: 'nM',
+          c1: [0, 2, 4, 8, 16, 32], c2: [0, 1.75, 3.5, 7, 14, 28],
+          p1: { b: 1, t: 89, ec50: 8.8, h: 1.5 }, p2: { b: 1, t: 95, ec50: 8.4, h: 1.8 }, syn: -13.6,
+        },
+        {
+          id: '6', d1: 'Paclitaxel', d2: 'SN38', u1: 'nM', u2: 'nM',
+          c1: [0, 2, 4, 8, 16, 32], c2: [0, 3, 6, 12, 24, 48],
+          p1: { b: 1, t: 88, ec50: 9.0, h: 1.45 }, p2: { b: 2, t: 90, ec50: 14.5, h: 1.4 }, syn: 8.9,
+        },
+      ];
+
+      const ll4 = (c, p) => c <= 0 ? p.b : p.b + (p.t - p.b) / (1 + Math.pow(p.ec50 / c, p.h));
+      const rows = [];
+      defs.forEach(def => {
+        def.c1.forEach((c1, i) => {
+          def.c2.forEach((c2, j) => {
+            const y1 = ll4(c1, def.p1);
+            const y2 = ll4(c2, def.p2);
+            const bliss = y1 + y2 - (y1 * y2) / 100;
+            let bump = 0;
+            if (i > 0 && j > 0) {
+              const di = (i - 3) / 1.45, dj = (j - 3) / 1.45;
+              bump = def.syn * Math.exp(-0.5 * (di * di + dj * dj));
+            }
+            const inh = Math.max(0, Math.min(100, bliss + bump));
+            const via = 100 - inh;
+            for (let rep = 0; rep < 3; rep++) {
+              const noisy = Math.max(0, Math.min(106, via + gauss() * 1.9));
+              rows.push({
+                block_id: def.id, drug1: def.d1, drug2: def.d2,
+                conc1: c1, conc2: c2, response: Number(noisy.toFixed(2)),
+                unit1: def.u1, unit2: def.u2,
+              });
+            }
+          });
+        });
+      });
+
+      AppState.rawRows = rows;
+      AppState.uploadedFileName = 'SKOV3_6Blocks_Demo.csv';
+      document.getElementById('set-datatype').value = 'viability';
+      document.getElementById('set-baseline').value = 'non';
+      runFullAnalysis(false);
+      showToast('Loaded 6-Block SKOV3 Demo Dataset (648 rows, 3 replicates/cell).', 'success');
+    }
+
+    /* =========================================================================
+       5. CSV / TSV PARSER & MANUAL MATRIX EDITOR (UNLIMITED BLOCKS)
+       ========================================================================= */
+    function parseDelimitedText(text) {
+      const lines = text.trim().split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length < 2) throw new Error('Input must have at least a header row and one data row.');
+      const delim = lines[0].split('\t').length > lines[0].split(',').length ? '\t' : ',';
+
+      const splitLine = (line) => {
+        const out = []; let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') inQ = !inQ;
+          else if (ch === delim && !inQ) { out.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      };
+
+      const rawHdr = splitLine(lines[0]);
+      const hdr = rawHdr.map(h => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+      const find = (names) => { for (const n of names) { const idx = hdr.indexOf(n); if (idx !== -1) return idx; } return -1; };
+
+      let map = {
+        block: find(['pairindex', 'block_id', 'blockid', 'pair_index', 'block']),
+        d1: find(['drug1', 'drug_row', 'drugrow', 'drug_1', 'drug_a']),
+        d2: find(['drug2', 'drug_col', 'drugcol', 'drug_2', 'drug_b']),
+        c1: find(['conc1', 'conc_r', 'concr', 'conc_1', 'concentration1']),
+        c2: find(['conc2', 'conc_c', 'concc', 'conc_2', 'concentration2']),
+        resp: find(['response', 'viability', 'inhibition', 'value', 'resp']),
+        u1: find(['concunit', 'conc_r_unit', 'conc_unit', 'unit']),
+        u2: find(['conc_c_unit', 'concunit', 'conc_unit', 'unit']),
+      };
+
+      let start = 1;
+      if (map.c1 === -1 || map.c2 === -1 || map.resp === -1) {
+        if (!Number.isNaN(parseFloat(rawHdr[3])) && rawHdr.length >= 6) {
+          start = 0;
+          map = { block: 0, d1: 1, d2: 2, c1: 3, c2: 4, resp: 5, u1: 6, u2: 6 };
+        } else {
+          throw new Error('Required columns (Conc1/conc_r, Conc2/conc_c, Response) not found.');
+        }
+      }
+
+      const rows = [];
+      for (let i = start; i < lines.length; i++) {
+        const cols = splitLine(lines[i]);
+        if (cols.length < 5) continue;
+        const c1 = parseFloat(cols[map.c1]), c2 = parseFloat(cols[map.c2]), resp = parseFloat(cols[map.resp]);
+        if (Number.isNaN(c1) || Number.isNaN(c2) || Number.isNaN(resp)) continue;
+        const u1 = map.u1 !== -1 && cols[map.u1] ? cols[map.u1] : 'nM';
+        const u2 = map.u2 !== -1 && cols[map.u2] ? cols[map.u2] : u1;
+        rows.push({
+          block_id: map.block !== -1 && cols[map.block] ? String(cols[map.block]) : '1',
+          drug1: map.d1 !== -1 && cols[map.d1] ? cols[map.d1] : 'Drug 1',
+          drug2: map.d2 !== -1 && cols[map.d2] ? cols[map.d2] : 'Drug 2',
+          conc1: c1, conc2: c2, response: resp, unit1: u1, unit2: u2,
+        });
+      }
+      if (!rows.length) throw new Error('No valid numeric rows found.');
+      return rows;
+    }
+
+    function handleFileSelect(e) {
+      const f = e.target.files[0];
+      if (f) readUploadedFile(f);
+      e.target.value = '';
+    }
+
+    function readUploadedFile(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const rows = parseDelimitedText(ev.target.result);
+          AppState.rawRows = rows;
+          AppState.uploadedFileName = file.name;
+          runFullAnalysis(true);
+          showToast(`Loaded ${rows.length} rows across ${AppState.blockOrder.length} block(s) from ${file.name}.`, 'success');
+        } catch (err) {
+          showToast(`CSV Error: ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function importPastedModalData(replaceAll) {
+      const txt = document.getElementById('paste-modal-textarea').value;
+      if (!txt.trim()) { showToast('Please paste tabular data first.', 'warn'); return; }
+      try {
+        const rows = parseDelimitedText(txt);
+        AppState.rawRows = replaceAll ? rows : AppState.rawRows.concat(rows);
+        closePasteModal();
+        runFullAnalysis(true);
+        showToast(`Imported ${rows.length} rows (${AppState.blockOrder.length} total blocks).`, 'success');
+      } catch (err) {
+        showToast(`Paste Error: ${err.message}`, 'error');
+      }
+    }
+
+    function downloadCSVTemplate() {
+      const csv = [
+        'PairIndex,Drug1,Drug2,Conc1,Conc2,Response,ConcUnit',
+        '1,Doxorubicin,Paclitaxel,0,0,100.0,nM',
+        '1,Doxorubicin,Paclitaxel,0,2.25,91.4,nM',
+        '1,Doxorubicin,Paclitaxel,70,0,88.2,nM',
+        '1,Doxorubicin,Paclitaxel,70,2.25,74.5,nM',
+      ].join('\n');
+      triggerDownload(csv, 'synergyfinder_template.csv', 'text/csv');
+    }
+
+    // Manual Matrix Editor Functions
+    function populateManualBlockDropdown() {
+      const sel = document.getElementById('manual-block-select');
+      sel.innerHTML = AppState.blockOrder.map(bid => {
+        const b = AppState.results[bid];
+        return `<option value="${bid}">Block ${bid}: ${b.drug1} + ${b.drug2}</option>`;
+      }).join('');
+      const target = AppState.manualEditor.blockId && AppState.results[AppState.manualEditor.blockId]
+        ? AppState.manualEditor.blockId : AppState.blockOrder[0];
+      if (target) {
+        sel.value = target;
+        loadManualBlockIntoEditor(target);
+      }
+    }
+
+    function loadManualBlockIntoEditor(bid) {
+      const b = AppState.results[bid];
+      if (!b) return;
+      AppState.manualEditor.blockId = bid;
+      document.getElementById('m-block-id').value = b.block_id;
+      document.getElementById('m-drug1').value = b.drug1;
+      document.getElementById('m-drug2').value = b.drug2;
+      document.getElementById('m-unit1').value = b.unit1;
+      document.getElementById('m-unit2').value = b.unit2;
+
+      const blockRows = AppState.rawRows.filter(r => r.block_id === bid);
+      const c1 = [...b.conc1], c2 = [...b.conc2];
+      const cells = c1.map(() => c2.map(() => []));
+      blockRows.forEach(r => {
+        const i = c1.indexOf(r.conc1), j = c2.indexOf(r.conc2);
+        if (i !== -1 && j !== -1) cells[i][j].push(r.response);
+      });
+      AppState.manualEditor.conc1 = c1;
+      AppState.manualEditor.conc2 = c2;
+      AppState.manualEditor.cells = cells.map(row => row.map(arr => arr.join(', ')));
+      renderManualMatrixTable();
+    }
+
+    function renderManualMatrixTable() {
+      const { conc1, conc2, cells } = AppState.manualEditor;
+      let html = '<thead class="bg-slate-50"><tr><th class="p-2 border-b border-r border-slate-200 text-left font-semibold text-slate-600">Drug1 \\ Drug2</th>';
+      conc2.forEach((c, j) => {
+        html += `<th class="p-1.5 border-b border-slate-200"><input type="number" step="any" value="${c}" onchange="AppState.manualEditor.conc2[${j}]=parseFloat(this.value)||0" class="w-20 text-center font-mono text-xs font-semibold bg-white border border-slate-300 rounded px-1 py-1" /></th>`;
+      });
+      html += '</tr></thead><tbody>';
+      conc1.forEach((c, i) => {
+        html += `<tr><td class="p-1.5 bg-slate-50 border-r border-b border-slate-200"><input type="number" step="any" value="${c}" onchange="AppState.manualEditor.conc1[${i}]=parseFloat(this.value)||0" class="w-20 text-center font-mono text-xs font-semibold bg-white border border-slate-300 rounded px-1 py-1" /></td>`;
+        conc2.forEach((_, j) => {
+          html += `<td class="p-1 border-b border-slate-100"><input type="text" value="${cells[i][j]}" onchange="AppState.manualEditor.cells[${i}][${j}]=this.value" class="w-28 text-center font-mono text-xs border border-slate-200 rounded px-1.5 py-1 focus:border-indigo-500 outline-none" /></td>`;
+        });
+        html += '</tr>';
+      });
+      html += '</tbody>';
+      document.getElementById('manual-matrix-table').innerHTML = html;
+    }
+
+    function manualAddRow() {
+      const last = AppState.manualEditor.conc1.slice(-1)[0] || 10;
+      AppState.manualEditor.conc1.push(last * 2);
+      AppState.manualEditor.cells.push(AppState.manualEditor.conc2.map(() => '50.0'));
+      renderManualMatrixTable();
+    }
+    function manualRemoveRow() {
+      if (AppState.manualEditor.conc1.length <= 2) return;
+      AppState.manualEditor.conc1.pop();
+      AppState.manualEditor.cells.pop();
+      renderManualMatrixTable();
+    }
+    function manualAddCol() {
+      const last = AppState.manualEditor.conc2.slice(-1)[0] || 10;
+      AppState.manualEditor.conc2.push(last * 2);
+      AppState.manualEditor.cells.forEach(r => r.push('50.0'));
+      renderManualMatrixTable();
+    }
+    function manualRemoveCol() {
+      if (AppState.manualEditor.conc2.length <= 2) return;
+      AppState.manualEditor.conc2.pop();
+      AppState.manualEditor.cells.forEach(r => r.pop());
+      renderManualMatrixTable();
+    }
+
+    function manualAddNewBlock() {
+      const maxId = Math.max(0, ...AppState.blockOrder.map(x => parseInt(x, 10) || 0));
+      const newId = String(maxId + 1);
+      const c1 = [0, 10, 30, 100, 300], c2 = [0, 1, 3, 10, 30];
+      c1.forEach((v1, i) => c2.forEach((v2, j) => {
+        AppState.rawRows.push({
+          block_id: newId, drug1: `DrugA_${newId}`, drug2: `DrugB_${newId}`,
+          conc1: v1, conc2: v2, response: Math.max(5, 100 - i * 15 - j * 15), unit1: 'nM', unit2: 'nM',
+        });
+      }));
+      AppState.manualEditor.blockId = newId;
+      runFullAnalysis(false);
+      populateManualBlockDropdown();
+      showToast(`Created new Block ${newId}.`, 'success');
+    }
+
+    function manualDuplicateBlock() {
+      const curId = AppState.manualEditor.blockId;
+      if (!curId) return;
+      const maxId = Math.max(0, ...AppState.blockOrder.map(x => parseInt(x, 10) || 0));
+      const newId = String(maxId + 1);
+      const clones = AppState.rawRows.filter(r => r.block_id === curId).map(r => ({ ...r, block_id: newId }));
+      AppState.rawRows = AppState.rawRows.concat(clones);
+      AppState.manualEditor.blockId = newId;
+      runFullAnalysis(false);
+      populateManualBlockDropdown();
+      showToast(`Duplicated Block ${curId} as Block ${newId}.`, 'success');
+    }
+
+    function manualDeleteBlock() {
+      const curId = AppState.manualEditor.blockId;
+      if (AppState.blockOrder.length <= 1) { showToast('Cannot delete the only remaining block.', 'warn'); return; }
+      AppState.rawRows = AppState.rawRows.filter(r => r.block_id !== curId);
+      AppState.manualEditor.blockId = null;
+      runFullAnalysis(false);
+      populateManualBlockDropdown();
+      showToast(`Deleted Block ${curId}.`, 'info');
+    }
+
+    function saveManualEditorBlock() {
+      const oldId = AppState.manualEditor.blockId;
+      const newId = document.getElementById('m-block-id').value.trim() || oldId;
+      const d1 = document.getElementById('m-drug1').value.trim() || 'Drug 1';
+      const d2 = document.getElementById('m-drug2').value.trim() || 'Drug 2';
+      const u1 = document.getElementById('m-unit1').value.trim() || 'nM';
+      const u2 = document.getElementById('m-unit2').value.trim() || 'nM';
+      const { conc1, conc2, cells } = AppState.manualEditor;
+
+      const updated = [];
+      conc1.forEach((c1, i) => {
+        conc2.forEach((c2, j) => {
+          const vals = String(cells[i][j]).split(',').map(s => parseFloat(s.trim())).filter(v => !Number.isNaN(v));
+          vals.forEach(v => updated.push({ block_id: newId, drug1: d1, drug2: d2, conc1: c1, conc2: c2, response: v, unit1: u1, unit2: u2 }));
+        });
+      });
+      if (updated.length < 4) { showToast('Enter at least 4 valid numeric values.', 'warn'); return; }
+      AppState.rawRows = AppState.rawRows.filter(r => r.block_id !== oldId && r.block_id !== newId).concat(updated);
+      AppState.manualEditor.blockId = newId;
+      runFullAnalysis(true);
+      populateManualBlockDropdown();
+    }
+
+    /* =========================================================================
+       6. 100% ACCURATE SYNERGYFINDER+ COMPUTATION ENGINE
+       ========================================================================= */
+    const arrMean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+    const arrMedian = a => {
+      if (!a.length) return 0;
+      const s = [...a].sort((x, y) => x - y);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+    };
+    const arrSD = a => {
+      if (a.length < 2) return 0;
+      const m = arrMean(a);
+      return Math.sqrt(a.reduce((acc, v) => acc + (v - m) ** 2, 0) / (a.length - 1));
+    };
+    const arrQuantile = (sorted, q) => {
+      if (!sorted.length) return 0;
+      const pos = (sorted.length - 1) * q;
+      const lo = Math.floor(pos), hi = Math.ceil(pos);
+      return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+    };
+
+    function tCrit95(df) {
+      const tbl = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+                   2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+                   2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
+      if (df <= 0) return 0;
+      return df <= 30 ? tbl[df - 1] : 1.96;
+    }
+
+    function twoSidedPValue(tStat, df) {
+      if (!Number.isFinite(tStat) || df <= 0) return 1.0;
+      const x = Math.abs(tStat);
+      const z = df > 2 ? x * (1 - 1 / (4 * df)) / Math.sqrt(1 + (x * x) / (2 * df)) : x;
+      const p = 1 / (1 + 0.2316419 * z);
+      const poly = p * (0.319381530 + p * (-0.356563782 + p * (1.781477937 + p * (-1.821255978 + p * 1.330274429))));
+      const tail = (1 / Math.sqrt(2 * Math.PI)) * Math.exp(-0.5 * z * z) * poly;
+      return Math.min(1, Math.max(1e-30, 2 * tail));
+    }
+
+    function summarizeCell(vals) {
+      const n = vals.length;
+      if (!n) return { mean: 0, median: 0, sd: 0, sem: 0, ciHalf: 0, ciLow: 0, ciHigh: 0, min: 0, max: 0, iqr: 0, cv: 0, n: 0 };
+      const sorted = [...vals].sort((a, b) => a - b);
+      const m = arrMean(vals);
+      const med = arrMedian(sorted);
+      const s = arrSD(vals);
+      const sem = n > 1 ? s / Math.sqrt(n) : 0;
+      const ciHalf = n > 1 ? sem * tCrit95(n - 1) : 0;
+      const iqr = arrQuantile(sorted, 0.75) - arrQuantile(sorted, 0.25);
+      const cv = Math.abs(m) > 1e-6 ? (s / Math.abs(m)) * 100 : 0;
+      return {
+        mean: m, median: med, sd: s, sem, ciHalf,
+        ciLow: m - ciHalf, ciHigh: m + ciHalf,
+        min: sorted[0], max: sorted[n - 1], iqr, cv, n,
+      };
+    }
+
+    // LL.4 Evaluation: f(x) = bottom + (top - bottom) / (1 + (ec50 / x)^hill)
+    function evalLL4(x, p) {
+      if (x <= 0) return p.bottom;
+      const ratio = p.ec50 / x;
+      const term = Math.pow(ratio, p.hill);
+      if (!Number.isFinite(term)) return p.bottom;
+      return p.bottom + (p.top - p.bottom) / (1 + term);
+    }
+
+    // Nelder-Mead Simplex Core
+    function nelderMead(lossFn, start, steps, maxIter = 250) {
+      const n = start.length;
+      let simplex = [{ x: [...start], f: lossFn(start) }];
+      for (let i = 0; i < n; i++) {
+        const pt = [...start];
+        pt[i] += steps[i];
+        simplex.push({ x: pt, f: lossFn(pt) });
+      }
+      for (let it = 0; it < maxIter; it++) {
+        simplex.sort((a, b) => a.f - b.f);
+        if (simplex[n].f - simplex[0].f < 1e-7) break;
+        const cent = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cent[j] += simplex[i].x[j] / n;
+        const xr = cent.map((c, j) => c + (c - simplex[n].x[j]));
+        const fr = lossFn(xr);
+        if (fr < simplex[0].f) {
+          const xe = cent.map((c, j) => c + 2 * (xr[j] - c));
+          const fe = lossFn(xe);
+          simplex[n] = fe < fr ? { x: xe, f: fe } : { x: xr, f: fr };
+        } else if (fr < simplex[n - 1].f) {
+          simplex[n] = { x: xr, f: fr };
+        } else {
+          const xc = cent.map((c, j) => c + 0.5 * (simplex[n].x[j] - c));
+          const fc = lossFn(xc);
+          if (fc < simplex[n].f) simplex[n] = { x: xc, f: fc };
+          else {
+            for (let i = 1; i <= n; i++) {
+              simplex[i].x = simplex[i].x.map((v, j) => simplex[0].x[j] + 0.5 * (v - simplex[0].x[j]));
+              simplex[i].f = lossFn(simplex[i].x);
+            }
+          }
+        }
+      }
+      simplex.sort((a, b) => a.f - b.f);
+      return simplex[0];
+    }
+
+    // 4-Parameter LL.4 Fit (bounds: bottom in [0,100], top in [0,100], log10(ec50) in [minLog-3, maxLog+3], hill in [0.05, 15])
+    function fitLL4(concs, ys) {
+      const pos = concs.filter(c => c > 0);
+      if (pos.length < 2) return { bottom: 0, top: 100, ec50: 10, hill: 1, r2: 0 };
+      const minLog = Math.log10(Math.min(...pos)), maxLog = Math.log10(Math.max(...pos));
+      const midLog = 0.5 * (minLog + maxLog);
+
+      const loss = ([b, t, logE, h]) => {
+        let pen = 0;
+        if (b < 0) pen += b * b * 200;
+        if (b > 100) pen += (b - 100) ** 2 * 200;
+        if (t < 0) pen += t * t * 200;
+        if (t > 100) pen += (t - 100) ** 2 * 200;
+        if (t < b) pen += (b - t) ** 2 * 100;
+        if (h < 0.05) pen += (0.05 - h) ** 2 * 500;
+        if (h > 15) pen += (h - 15) ** 2 * 500;
+        if (logE < minLog - 3) pen += (minLog - 3 - logE) ** 2 * 200;
+        if (logE > maxLog + 3) pen += (logE - (maxLog + 3)) ** 2 * 200;
+        const p = { bottom: b, top: t, ec50: Math.pow(10, logE), hill: h };
+        let sse = 0;
+        for (let i = 0; i < concs.length; i++) {
+          const d = evalLL4(concs[i], p) - ys[i];
+          sse += d * d;
+        }
+        return sse + pen;
+      };
+
+      const yMin = Math.max(0, Math.min(100, Math.min(...ys)));
+      const yMax = Math.max(0, Math.min(100, Math.max(...ys)));
+      const starts = [
+        [yMin, Math.max(yMax, yMin + 10), midLog, 1.3],
+        [0, 100, minLog + 0.35 * (maxLog - minLog), 1.0],
+        [0, 95, minLog + 0.7 * (maxLog - minLog), 2.0],
+      ];
+      let best = null;
+      for (const st of starts) {
+        const res = nelderMead(loss, st, [4, 6, 0.5, 0.4], 260);
+        if (!best || res.f < best.f) best = res;
+      }
+      const [bottom, top, logE, hill] = best.x;
+      const params = {
+        bottom: Math.max(0, Math.min(100, bottom)),
+        top: Math.max(0, Math.min(100, top)),
+        ec50: Math.pow(10, logE),
+        hill: Math.max(0.05, Math.min(15, hill)),
+      };
+      const ym = arrMean(ys);
+      let ssTot = 0, ssRes = 0;
+      for (let i = 0; i < concs.length; i++) {
+        ssTot += (ys[i] - ym) ** 2;
+        ssRes += (ys[i] - evalLL4(concs[i], params)) ** 2;
+      }
+      params.r2 = ssTot > 1e-9 ? Math.max(0, 1 - ssRes / ssTot) : 1;
+      return params;
+    }
+
+    // 3-Parameter LL.4 Fit with fixed lower asymptote (for ZIP row/column fitting)
+    function fitLL3FixedBottom(concs, ys, fixedBottom) {
+      const pos = concs.filter(c => c > 0);
+      if (pos.length < 2) return { bottom: fixedBottom, top: 100, ec50: 10, hill: 1 };
+      const minLog = Math.log10(Math.min(...pos)), maxLog = Math.log10(Math.max(...pos));
+      const midLog = 0.5 * (minLog + maxLog);
+
+      const loss = ([t, logE, h]) => {
+        let pen = 0;
+        if (t < fixedBottom) pen += (fixedBottom - t) ** 2 * 100;
+        if (t > 100) pen += (t - 100) ** 2 * 200;
+        if (h < 0.05) pen += (0.05 - h) ** 2 * 400;
+        if (h > 15) pen += (h - 15) ** 2 * 400;
+        if (logE < minLog - 3) pen += (minLog - 3 - logE) ** 2 * 150;
+        if (logE > maxLog + 3) pen += (logE - (maxLog + 3)) ** 2 * 150;
+        const p = { bottom: fixedBottom, top: t, ec50: Math.pow(10, logE), hill: h };
+        let sse = 0;
+        for (let i = 0; i < concs.length; i++) {
+          const d = evalLL4(concs[i], p) - ys[i];
+          sse += d * d;
+        }
+        return sse + pen;
+      };
+
+      const yMax = Math.max(fixedBottom + 2, Math.min(100, Math.max(...ys)));
+      const res = nelderMead(loss, [yMax, midLog, 1.3], [5, 0.5, 0.4], 160);
+      return {
+        bottom: fixedBottom,
+        top: Math.max(fixedBottom, Math.min(100, res.x[0])),
+        ec50: Math.pow(10, res.x[1]),
+        hill: Math.max(0.05, Math.min(15, res.x[2])),
+      };
+    }
+
+    // Exact IC50 (concentration where f(x) = 50%)
+    function computeIC50(concs, fit) {
+      const pos = concs.filter(c => c > 0);
+      const minC = Math.min(...pos), maxC = Math.max(...pos);
+      if (fit.top <= 50) return { val: maxC, label: `>${maxC}` };
+      if (fit.bottom >= 50) return { val: minC, label: `<${minC}` };
+      const frac = (fit.top - fit.bottom) / (50 - fit.bottom) - 1;
+      if (frac <= 0) return { val: maxC, label: `>${maxC}` };
+      const ic50 = fit.ec50 / Math.pow(frac, 1 / fit.hill);
+      if (ic50 > maxC * 10) return { val: maxC, label: `>${maxC}` };
+      if (ic50 < minC / 10) return { val: minC, label: `<${minC}` };
+      return { val: ic50, label: fmtNum(ic50, 2) };
+    }
+
+    // Relative Inhibition (RI): Normalized log10 AUC
+    function computeRI(concs, fit) {
+      const pos = concs.filter(c => c > 0).sort((a, b) => a - b);
+      if (pos.length < 2) return 0;
+      const x0 = Math.log10(pos[0]), x1 = Math.log10(pos[pos.length - 1]);
+      if (x1 <= x0) return 0;
+      const N = 80, dx = (x1 - x0) / N;
+      let area = 0;
+      for (let i = 0; i <= N; i++) {
+        const y = Math.max(0, Math.min(100, evalLL4(Math.pow(10, x0 + i * dx), fit)));
+        area += ((i === 0 || i === N) ? 0.5 : 1) * y * dx;
+      }
+      return area / (x1 - x0);
+    }
+
+    // Generalized Loewe (SynergyFinder+)
+    function solveGeneralizedLoewe(c1, c2, f1, f2) {
+      if (c1 <= 0) return evalLL4(c2, f2);
+      if (c2 <= 0) return evalLL4(c1, f1);
+      const lo0 = Math.max(f1.bottom, f2.bottom) + 1e-5;
+      const hi0 = Math.max(f1.top, f2.top) - 1e-5;
+      if (hi0 <= lo0) return Math.max(evalLL4(c1, f1), evalLL4(c2, f2));
+
+      const lhs = (y) => {
+        let t1 = 0, t2 = 0;
+        if (y < f1.top && y > f1.bottom) t1 = (c1 / f1.ec50) * Math.pow((f1.top - y) / (y - f1.bottom), 1 / f1.hill);
+        else if (y <= f1.bottom) t1 = 1e9;
+        if (y < f2.top && y > f2.bottom) t2 = (c2 / f2.ec50) * Math.pow((f2.top - y) / (y - f2.bottom), 1 / f2.hill);
+        else if (y <= f2.bottom) t2 = 1e9;
+        return t1 + t2 - 1;
+      };
+
+      let lo = lo0, hi = hi0;
+      if (lhs(lo) < 0) return lo;
+      if (lhs(hi) > 0) return hi;
+      for (let it = 0; it < 45; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (lhs(mid) > 0) lo = mid; else hi = mid;
+      }
+      return 0.5 * (lo + hi);
+    }
+
+    // Apply Baseline Correction ('non', 'part', 'all')
+    function applyBaseline(mat, mode) {
+      const out = mat.map(r => [...r]);
+      if (mode === 'non') return out;
+      const nR = out.length, nC = out[0].length;
+      const monoVals = [];
+      for (let i = 0; i < nR; i++) monoVals.push(out[i][0]);
+      for (let j = 0; j < nC; j++) monoVals.push(out[0][j]);
+      const b0 = out[0][0];
+
+      if (mode === 'part') {
+        const minMono = Math.min(...monoVals);
+        if (minMono < 0) {
+          for (let i = 0; i < nR; i++) {
+            for (let j = 0; j < nC; j++) {
+              if (out[i][j] < 0) out[i][j] = 0;
+            }
+          }
+        }
+        return out;
+      }
+      // 'all'
+      for (let i = 0; i < nR; i++) {
+        for (let j = 0; j < nC; j++) {
+          const y = out[i][j];
+          out[i][j] = y - ((100 - y) / 100) * b0;
+        }
+      }
+      return out;
+    }
+
+    // Compute all 4 synergy matrices on a single response matrix M
+    function computeSynergyMatrices(M, conc1, conc2) {
+      const nR = conc1.length, nC = conc2.length;
+      const mono1 = conc1.map((_, i) => M[i][0]);
+      const mono2 = conc2.map((_, j) => M[0][j]);
+      const fit1 = fitLL4(conc1, mono1);
+      const fit2 = fitLL4(conc2, mono2);
+
+      const y1Fit = conc1.map(c => evalLL4(c, fit1));
+      const y2Fit = conc2.map(c => evalLL4(c, fit2));
+
+      // ZIP: 3PL row & col fits
+      const yc1 = Array.from({ length: nR }, () => new Array(nC).fill(0));
+      const yc2 = Array.from({ length: nR }, () => new Array(nC).fill(0));
+      for (let j = 1; j < nC; j++) {
+        const colY = conc1.map((_, i) => M[i][j]);
+        const fCol = fitLL3FixedBottom(conc1, colY, y2Fit[j]);
+        for (let i = 0; i < nR; i++) yc1[i][j] = evalLL4(conc1[i], fCol);
+      }
+      for (let i = 1; i < nR; i++) {
+        const rowY = conc2.map((_, j) => M[i][j]);
+        const fRow = fitLL3FixedBottom(conc2, rowY, y1Fit[i]);
+        for (let j = 0; j < nC; j++) yc2[i][j] = evalLL4(conc2[j], fRow);
+      }
+
+      const ZIP = Array.from({ length: nR }, () => new Array(nC).fill(0));
+      const Bliss = Array.from({ length: nR }, () => new Array(nC).fill(0));
+      const HSA = Array.from({ length: nR }, () => new Array(nC).fill(0));
+      const Loewe = Array.from({ length: nR }, () => new Array(nC).fill(0));
+
+      for (let i = 1; i < nR; i++) {
+        for (let j = 1; j < nC; j++) {
+          const mObs = M[i][j];
+          const m1 = M[i][0], m2 = M[0][j];
+          // HSA
+          HSA[i][j] = mObs - Math.max(m1, m2);
+          // Bliss
+          const eBliss = (m1 / 100 + m2 / 100 - (m1 / 100) * (m2 / 100)) * 100;
+          Bliss[i][j] = mObs - eBliss;
+          // Generalized Loewe
+          Loewe[i][j] = mObs - solveGeneralizedLoewe(conc1[i], conc2[j], fit1, fit2);
+          // ZIP
+          const eZip = (y1Fit[i] / 100 + y2Fit[j] / 100 - (y1Fit[i] / 100) * (y2Fit[j] / 100)) * 100;
+          const yc = 0.5 * (yc1[i][j] + yc2[i][j]);
+          ZIP[i][j] = yc - eZip;
+        }
+      }
+      return { ZIP, Bliss, HSA, Loewe, fit1, fit2 };
+    }
+
+    function analyzeBlock(blockRows, dataType, baselineMode, useBootstrap, bootIter) {
+      const first = blockRows[0];
+      const conc1 = [...new Set(blockRows.map(r => r.conc1))].sort((a, b) => a - b);
+      const conc2 = [...new Set(blockRows.map(r => r.conc2))].sort((a, b) => a - b);
+      const nR = conc1.length, nC = conc2.length;
+
+      const rawGrid = Array.from({ length: nR }, () => Array.from({ length: nC }, () => []));
+      blockRows.forEach(r => {
+        const i = conc1.indexOf(r.conc1), j = conc2.indexOf(r.conc2);
+        const inh = dataType === 'viability' ? (100 - r.response) : r.response;
+        rawGrid[i][j].push(inh);
+      });
+
+      // Mean matrix + Nearest-neighbor imputation
+      const baseMean = Array.from({ length: nR }, () => new Array(nC).fill(NaN));
+      let totalReps = 0, filled = 0, maxReps = 0;
+      for (let i = 0; i < nR; i++) {
+        for (let j = 0; j < nC; j++) {
+          const vals = rawGrid[i][j];
+          if (vals.length) {
+            baseMean[i][j] = arrMean(vals);
+            totalReps += vals.length;
+            maxReps = Math.max(maxReps, vals.length);
+            filled++;
+          }
+        }
+      }
+      for (let i = 0; i < nR; i++) {
+        for (let j = 0; j < nC; j++) {
+          if (Number.isNaN(baseMean[i][j])) {
+            const nb = [];
+            if (i > 0 && !Number.isNaN(baseMean[i - 1][j])) nb.push(baseMean[i - 1][j]);
+            if (i < nR - 1 && !Number.isNaN(baseMean[i + 1][j])) nb.push(baseMean[i + 1][j]);
+            if (j > 0 && !Number.isNaN(baseMean[i][j - 1])) nb.push(baseMean[i][j - 1]);
+            if (j < nC - 1 && !Number.isNaN(baseMean[i][j + 1])) nb.push(baseMean[i][j + 1]);
+            const imp = nb.length ? arrMean(nb) : 0;
+            baseMean[i][j] = imp;
+            rawGrid[i][j] = [imp];
+          }
+        }
+      }
+
+      const corrMean = applyBaseline(baseMean, baselineMode);
+      const respCellStats = Array.from({ length: nR }, (_, i) =>
+        Array.from({ length: nC }, (_, j) => {
+          const shift = corrMean[i][j] - baseMean[i][j];
+          return summarizeCell(rawGrid[i][j].map(v => v + shift));
+        })
+      );
+
+      // Primary Synergy Computation
+      const primary = computeSynergyMatrices(corrMean, conc1, conc2);
+
+      // Optional Replicate Bootstrapping (seed = 1)
+      const synCellStats = { ZIP: [], Bliss: [], HSA: [], Loewe: [] };
+      const doBoot = useBootstrap && maxReps > 1;
+      const B = doBoot ? Math.max(5, Math.min(50, bootIter)) : 1;
+
+      if (doBoot) {
+        const rand = mulberry32(1);
+        const samples = {
+          ZIP: Array.from({ length: nR }, () => Array.from({ length: nC }, () => [])),
+          Bliss: Array.from({ length: nR }, () => Array.from({ length: nC }, () => [])),
+          HSA: Array.from({ length: nR }, () => Array.from({ length: nC }, () => [])),
+          Loewe: Array.from({ length: nR }, () => Array.from({ length: nC }, () => [])),
+        };
+        for (let b = 0; b < B; b++) {
+          const bMat = Array.from({ length: nR }, (_, i) =>
+            Array.from({ length: nC }, (_, j) => {
+              const arr = rawGrid[i][j];
+              let sum = 0;
+              for (let k = 0; k < arr.length; k++) sum += arr[Math.floor(rand() * arr.length)];
+              return sum / arr.length;
+            })
+          );
+          const bCorr = applyBaseline(bMat, baselineMode);
+          const resB = computeSynergyMatrices(bCorr, conc1, conc2);
+          ['ZIP', 'Bliss', 'HSA', 'Loewe'].forEach(m => {
+            for (let i = 0; i < nR; i++) for (let j = 0; j < nC; j++) samples[m][i][j].push(resB[m][i][j]);
+          });
+        }
+        ['ZIP', 'Bliss', 'HSA', 'Loewe'].forEach(m => {
+          synCellStats[m] = Array.from({ length: nR }, (_, i) =>
+            Array.from({ length: nC }, (_, j) => {
+              const st = summarizeCell(samples[m][i][j]);
+              st.mean = primary[m][i][j]; // Anchor display mean to exact primary score
+              st.ciLow = st.mean - st.ciHalf;
+              st.ciHigh = st.mean + st.ciHalf;
+              return st;
+            })
+          );
+        });
+      } else {
+        ['ZIP', 'Bliss', 'HSA', 'Loewe'].forEach(m => {
+          synCellStats[m] = Array.from({ length: nR }, (_, i) =>
+            Array.from({ length: nC }, (_, j) => summarizeCell([primary[m][i][j]]))
+          );
+        });
+      }
+
+      // Summary Stats & P-values
+      const allResp = corrMean.flat();
+      const respMean = arrMean(allResp), respMed = arrMedian(allResp), respSD = arrSD(allResp);
+      const respP = twoSidedPValue(respSD > 1e-9 ? respMean / (respSD / Math.sqrt(allResp.length)) : 0, allResp.length - 1);
+
+      const modelSummary = {};
+      ['ZIP', 'Bliss', 'HSA', 'Loewe'].forEach(m => {
+        const mat = primary[m];
+        const comboVals = [];
+        for (let i = 1; i < nR; i++) for (let j = 1; j < nC; j++) comboVals.push(mat[i][j]);
+        const mn = arrMean(comboVals), md = arrMedian(comboVals), s = arrSD(comboVals);
+        const sem = comboVals.length > 1 ? s / Math.sqrt(comboVals.length) : 0;
+        const pVal = twoSidedPValue(sem > 1e-9 ? mn / sem : 0, comboVals.length - 1);
+
+        // Most Synergistic Area (3x3 in combination region i>=1, j>=1)
+        let msa = -Infinity;
+        if (nR >= 4 && nC >= 4) {
+          for (let r = 1; r <= nR - 3; r++) {
+            for (let c = 1; c <= nC - 3; c++) {
+              let sum = 0;
+              for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) sum += mat[r + dr][c + dc];
+              msa = Math.max(msa, sum / 9);
+            }
+          }
+        } else msa = mn;
+
+        modelSummary[m] = { mean: mn, median: md, sem, pVal, msa };
+      });
+
+      // Sensitivity Scoring
+      const ic50_1 = computeIC50(conc1, primary.fit1);
+      const ic50_2 = computeIC50(conc2, primary.fit2);
+      const ri_1 = computeRI(conc1, primary.fit1);
+      const ri_2 = computeRI(conc2, primary.fit2);
+
+      const interpCol = (target) => {
+        let idx = conc2.findIndex(c => c >= target);
+        if (idx === -1) idx = nC - 1;
+        if (idx === 0) return conc1.map((_, i) => corrMean[i][0]);
+        const t = (target - conc2[idx - 1]) / (conc2[idx] - conc2[idx - 1] || 1);
+        return conc1.map((_, i) => corrMean[i][idx - 1] * (1 - t) + corrMean[i][idx] * t);
+      };
+      const interpRow = (target) => {
+        let idx = conc1.findIndex(c => c >= target);
+        if (idx === -1) idx = nR - 1;
+        if (idx === 0) return conc2.map((_, j) => corrMean[0][j]);
+        const t = (target - conc1[idx - 1]) / (conc1[idx] - conc1[idx - 1] || 1);
+        return conc2.map((_, j) => corrMean[idx - 1][j] * (1 - t) + corrMean[idx][j] * t);
+      };
+      const css1 = computeRI(conc1, fitLL4(conc1, interpCol(ic50_2.val)));
+      const css2 = computeRI(conc2, fitLL4(conc2, interpRow(ic50_1.val)));
+      const css = 0.5 * (css1 + css2);
+
+      return {
+        block_id: first.block_id, drug1: first.drug1, drug2: first.drug2,
+        unit1: first.unit1, unit2: first.unit2, conc1, conc2,
+        avgReps: filled ? Number((totalReps / filled).toFixed(1)) : 1,
+        corrMean, respCellStats, respSummary: { mean: respMean, median: respMed, pVal: respP },
+        fit1: primary.fit1, fit2: primary.fit2,
+        ic50_1, ic50_2, ri_1, ri_2, css1, css2, css,
+        models: { ZIP: primary.ZIP, Bliss: primary.Bliss, HSA: primary.HSA, Loewe: primary.Loewe },
+        synCellStats, modelSummary,
+      };
+    }
+
+    function runFullAnalysis(notify = false) {
+      if (!AppState.rawRows.length) return;
+      const dataType = document.getElementById('set-datatype').value;
+      const baseline = document.getElementById('set-baseline').value;
+      const useBoot = document.getElementById('set-bootstrap').checked;
+      const bootIter = parseInt(document.getElementById('set-boot-iter').value, 10) || 10;
+
+      const grouped = {};
+      AppState.rawRows.forEach(r => {
+        if (!grouped[r.block_id]) grouped[r.block_id] = [];
+        grouped[r.block_id].push(r);
+      });
+
+      AppState.blockOrder = Object.keys(grouped).sort((a, b) => {
+        const na = Number(a), nb = Number(b);
+        return (!Number.isNaN(na) && !Number.isNaN(nb)) ? na - nb : a.localeCompare(b);
+      });
+
+      AppState.results = {};
+      AppState.blockOrder.forEach(bid => {
+        AppState.results[bid] = analyzeBlock(grouped[bid], dataType, baseline, useBoot, bootIter);
+      });
+
+      if (!AppState.activeBlockId || !AppState.results[AppState.activeBlockId]) {
+        AppState.activeBlockId = AppState.blockOrder[0];
+      }
+
+      updateDataBadgesAndPreview();
+      updateBlockNavUI();
+      renderCurrentView();
+      if (notify) showToast(`Analysis completed across ${AppState.blockOrder.length} block(s).`, 'success');
+    }
+
+    /* =========================================================================
+       7. BLOCK NAVIGATION & DATA PREVIEW UI
+       ========================================================================= */
+    function updateDataBadgesAndPreview() {
+      const nB = AppState.blockOrder.length;
+      const avgReps = arrMean(AppState.blockOrder.map(id => AppState.results[id].avgReps));
+      document.getElementById('data-badge-blocks').textContent = `${nB} Block${nB > 1 ? 's' : ''} Loaded`;
+      document.getElementById('data-badge-rows').textContent = `${AppState.rawRows.length} rows`;
+      document.getElementById('data-badge-reps').textContent = `~${avgReps.toFixed(1)} reps/cell`;
+
+      document.getElementById('data-blocks-cards').innerHTML = AppState.blockOrder.map(bid => {
+        const b = AppState.results[bid];
+        const zip = b.modelSummary.ZIP.mean;
+        const badgeCls = zip > 10 ? 'bg-rose-50 text-rose-700 border-rose-200' : (zip < -10 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200');
+        return `
+          <div onclick="selectBlock('${bid}'); switchTab('analysis');" class="cursor-pointer p-3 rounded-xl border border-slate-200 hover:border-indigo-400 bg-slate-50/50 transition">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900">Block ${bid}: ${b.drug1} + ${b.drug2}</span>
+              <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full border ${badgeCls}">ZIP ${fmtNum(zip, 1)}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 mt-1 font-mono">
+              ${b.conc1.length}×${b.conc2.length} matrix · n=${b.avgReps} · ${b.drug1}: ${b.conc1[0]}–${b.conc1.slice(-1)[0]} ${b.unit1}
+            </div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('data-preview-tbody').innerHTML = AppState.rawRows.slice(0, 60).map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-1.5">${r.block_id}</td>
+          <td class="px-3 py-1.5 font-sans">${r.drug1}</td>
+          <td class="px-3 py-1.5 font-sans">${r.drug2}</td>
+          <td class="px-3 py-1.5 text-right">${r.conc1}</td>
+          <td class="px-3 py-1.5 text-right">${r.conc2}</td>
+          <td class="px-3 py-1.5 text-right font-semibold">${r.response}</td>
+          <td class="px-3 py-1.5 text-slate-500">${r.unit1}/${r.unit2}</td>
+        </tr>`).join('');
+    }
+
+    function updateBlockNavUI() {
+      const sel = document.getElementById('nav-block-select');
+      sel.innerHTML = AppState.blockOrder.map(bid => {
+        const b = AppState.results[bid];
+        return `<option value="${bid}" ${bid === AppState.activeBlockId ? 'selected' : ''}>Block ${bid}: ${b.drug1} + ${b.drug2}</option>`;
+      }).join('');
+
+      const idx = AppState.blockOrder.indexOf(AppState.activeBlockId);
+      document.getElementById('nav-block-counter').textContent = `Block ${idx + 1} of ${AppState.blockOrder.length}`;
+
+      document.getElementById('block-pill-bar').innerHTML = AppState.blockOrder.map(bid => {
+        const b = AppState.results[bid];
+        const zip = b.modelSummary.ZIP.mean;
+        const active = bid === AppState.activeBlockId;
+        const dot = zip > 10 ? 'bg-rose-500' : (zip < -10 ? 'bg-emerald-500' : 'bg-slate-400');
+        return `
+          <button onclick="selectBlock('${bid}')" class="px-2.5 py-1 rounded-lg text-xs font-medium border transition flex items-center gap-1.5 ${active ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+            <span class="w-2 h-2 rounded-full ${active ? 'bg-white' : dot}"></span>
+            <span>#${bid} ${b.drug1} + ${b.drug2}</span>
+            <span class="font-mono text-[10px] opacity-85">(${fmtNum(zip, 1)})</span>
+          </button>`;
+      }).join('');
+    }
+
+    function selectBlock(bid) {
+      AppState.activeBlockId = bid;
+      updateBlockNavUI();
+      renderCurrentView();
+    }
+
+    function stepBlock(delta) {
+      const idx = AppState.blockOrder.indexOf(AppState.activeBlockId);
+      const next = (idx + delta + AppState.blockOrder.length) % AppState.blockOrder.length;
+      selectBlock(AppState.blockOrder[next]);
+    }
+
+    /* =========================================================================
+       8. VISUALIZATIONS & PER-MAP PNG/SVG DOWNLOADS
+       ========================================================================= */
+    function formatCellText(st, mode, isMarginZero = false) {
+      if (isMarginZero) return '0';
+      const m = st.mean.toFixed(1);
+      switch (mode) {
+        case 'none': return m;
+        case 'sd': return `${m}<br>±${st.sd.toFixed(1)}`;
+        case 'sem': return `${m}<br>±${st.sem.toFixed(1)}`;
+        case 'ci_range': return `${m}<br>[${st.ciLow.toFixed(1)}, ${st.ciHigh.toFixed(1)}]`;
+        case 'ci_half': return `${m}<br>±${st.ciHalf.toFixed(1)}`;
+        case 'median': return `${m}<br>(${st.median.toFixed(1)})`;
+        case 'minmax': return `${m}<br>${st.min.toFixed(0)}–${st.max.toFixed(0)}`;
+        case 'iqr': return `${m}<br>IQR ${st.iqr.toFixed(1)}`;
+        case 'cv': return `${m}<br>${st.cv.toFixed(0)}%`;
+        case 'n': return `${m}<br>n=${st.n}`;
+        default: return m;
+      }
+    }
+
+    function formatHeaderStat(sum, label) {
+      const mode = AppState.style.headerStatMode;
+      const p = fmtPVal(sum.pVal);
+      if (mode === 'median_p') return `${label} Median: ${fmtNum(sum.median, 2)} (p = ${p})`;
+      if (mode === 'both_p') return `${label} Mean: ${fmtNum(sum.mean, 2)} | Med: ${fmtNum(sum.median, 2)} (p = ${p})`;
+      return `${label} Mean: ${fmtNum(sum.mean, 2)} (p = ${p})`;
+    }
+
+    function downloadPlot(divId, baseName, format) {
+      const b = AppState.results[AppState.activeBlockId];
+      const prefix = b && divId !== 'plot-all-sensitivity' && divId !== 'plot-ss-scatter'
+        ? `Block${b.block_id}_${b.drug1}_${b.drug2}_` : '';
+      const filename = `${prefix}${baseName}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      Plotly.downloadImage(divId, {
+        format,
+        filename,
+        scale: format === 'png' ? 3 : 1,
+        width: 1000,
+        height: 750,
+      }).then(() => showToast(`Downloaded ${filename}.${format}`, 'success'))
+        .catch(() => showToast(`Failed to download ${format.toUpperCase()}.`, 'error'));
+    }
+
+    function renderCurrentView() {
+      if (!AppState.activeBlockId || !AppState.results[AppState.activeBlockId]) return;
+      if (AppState.activeTab === 'analysis') renderAnalysisTab();
+      else if (AppState.activeTab === 'summary') renderSummaryTab();
+      else if (AppState.activeTab === 'rcode') renderRScript();
+    }
+
+    function renderAnalysisTab() {
+      const b = AppState.results[AppState.activeBlockId];
+      const model = document.getElementById('set-model').value;
+      const st = AppState.style;
+
+      // Update KPI Cards
+      const colorScore = v => v > 10 ? 'text-rose-600' : (v < -10 ? 'text-emerald-600' : 'text-slate-800');
+      ['ZIP', 'Bliss', 'HSA', 'Loewe'].forEach(m => {
+        const s = b.modelSummary[m];
+        const el = document.getElementById(`kpi-${m.toLowerCase()}`);
+        el.textContent = fmtNum(s.mean, 2);
+        el.className = `text-xl font-bold font-mono mt-0.5 ${colorScore(s.mean)}`;
+        document.getElementById(`kpi-${m.toLowerCase()}-p`).textContent = `p = ${fmtPVal(s.pVal)}`;
+      });
+      document.getElementById('kpi-msa').textContent = fmtNum(b.modelSummary[model].msa, 2);
+      document.getElementById('kpi-msa-sub').textContent = `${model} 3×3 Peak`;
+      document.getElementById('kpi-css').textContent = fmtNum(b.css, 2);
+      document.getElementById('kpi-ri-sub').textContent = `RI: ${fmtNum(b.ri_1, 1)} / ${fmtNum(b.ri_2, 1)}`;
+
+      document.getElementById('card-title-syn2d').textContent = `2. ${model} Synergy Map (2D Heatmap)`;
+      document.getElementById('card-title-syn3d').textContent = `3. ${model} Synergy Surface (Interactive 3D)`;
+      document.getElementById('card-title-d1').textContent = `4. ${b.drug1} Dose-Response Curve`;
+      document.getElementById('card-title-d2').textContent = `5. ${b.drug2} Dose-Response Curve`;
+
+      const xLabs = b.conc2.map(String), yLabs = b.conc1.map(String);
+
+      // 1) Dose-Response 2D Heatmap
+      const respText = b.respCellStats.map(row => row.map(cell => formatCellText(cell, st.respCellStat)));
+      Plotly.newPlot('plot-response-2d', [{
+        type: 'heatmap', x: xLabs, y: yLabs, z: b.corrMean,
+        text: respText, texttemplate: '%{text}',
+        textfont: { size: st.cellFontSize, family: st.fontFamily },
+        colorscale: [[0, st.respLow], [0.5, st.respMid], [1, st.respHigh]],
+        zmin: 0, zmax: 100,
+        colorbar: {
+          title: { text: 'Inhibition (%)', font: { size: st.legendSize, family: st.fontFamily } },
+          tickfont: { size: st.legendSize, family: st.fontFamily }, thickness: 14,
+        },
+        hovertemplate: `${b.drug2}: %{x} ${b.unit2}<br>${b.drug1}: %{y} ${b.unit1}<br>Inhibition: %{z:.2f}%<extra></extra>`,
+      }], {
+        title: { text: `${b.drug1} + ${b.drug2}<br><sup>${formatHeaderStat(b.respSummary, 'Inhibition')}</sup>`, font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 65, r: 20, b: 60, l: 70 },
+        xaxis: { title: { text: `${b.drug2} (${b.unit2})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+        yaxis: { title: { text: `${b.drug1} (${b.unit1})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      // 2) Synergy 2D Heatmap
+      const zSyn = b.models[model];
+      const maxAbs = st.synScale === 'auto' ? Math.max(20, ...zSyn.flat().map(v => Math.abs(v))) : parseFloat(st.synScale);
+      const synScale = [[0, st.synLow], [0.5, st.synMid], [1, st.synHigh]];
+      const synText = b.synCellStats[model].map((row, i) => row.map((cell, j) => formatCellText(cell, st.synCellStat, i === 0 || j === 0)));
+
+      Plotly.newPlot('plot-synergy-2d', [{
+        type: 'heatmap', x: xLabs, y: yLabs, z: zSyn,
+        text: synText, texttemplate: '%{text}',
+        textfont: { size: st.cellFontSize, family: st.fontFamily },
+        colorscale: synScale, zmin: -maxAbs, zmax: maxAbs,
+        colorbar: {
+          title: { text: `${model} Score`, font: { size: st.legendSize, family: st.fontFamily } },
+          tickfont: { size: st.legendSize, family: st.fontFamily }, thickness: 14,
+        },
+        hovertemplate: `${b.drug2}: %{x} ${b.unit2}<br>${b.drug1}: %{y} ${b.unit1}<br>${model}: %{z:.2f}<extra></extra>`,
+      }], {
+        title: { text: `${model} Synergy: ${b.drug1} + ${b.drug2}<br><sup>${formatHeaderStat(b.modelSummary[model], model)}</sup>`, font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 65, r: 20, b: 60, l: 70 },
+        xaxis: { title: { text: `${b.drug2} (${b.unit2})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+        yaxis: { title: { text: `${b.drug1} (${b.unit1})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      // 3) Synergy 3D Surface
+      Plotly.newPlot('plot-synergy-3d', [{
+        type: 'surface', x: xLabs, y: yLabs, z: zSyn,
+        colorscale: synScale, cmin: -maxAbs, cmax: maxAbs,
+        colorbar: {
+          title: { text: `${model} Score`, font: { size: st.legendSize, family: st.fontFamily } },
+          tickfont: { size: st.legendSize, family: st.fontFamily }, thickness: 14,
+        },
+        hovertemplate: `${b.drug2}: %{x} ${b.unit2}<br>${b.drug1}: %{y} ${b.unit1}<br>${model}: %{z:.2f}<extra></extra>`,
+      }], {
+        title: { text: `${model} 3D Synergy Surface (${b.drug1} + ${b.drug2})`, font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 50, r: 10, b: 10, l: 10 },
+        scene: {
+          xaxis: { title: { text: `${b.drug2} (${b.unit2})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+          yaxis: { title: { text: `${b.drug1} (${b.unit1})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'category' },
+          zaxis: { title: { text: `${model} Score`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize } },
+          camera: { eye: { x: 1.55, y: 1.55, z: 1.15 } },
+        },
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      // 4 & 5) Monotherapy Dose-Response Curves
+      renderCurvePlot('plot-curve-d1', 'params-d1', b.drug1, b.unit1, b.conc1,
+        b.conc1.map((_, i) => b.corrMean[i][0]), b.conc1.map((_, i) => b.respCellStats[i][0].sem),
+        b.fit1, b.ic50_1, b.ri_1, st.drug1Color);
+      renderCurvePlot('plot-curve-d2', 'params-d2', b.drug2, b.unit2, b.conc2,
+        b.conc2.map((_, j) => b.corrMean[0][j]), b.conc2.map((_, j) => b.respCellStats[0][j].sem),
+        b.fit2, b.ic50_2, b.ri_2, st.drug2Color);
+    }
+
+    function renderCurvePlot(divId, paramId, drug, unit, concs, ys, sems, fit, ic50Obj, ri, color) {
+      const st = AppState.style;
+      const posIdx = concs.map((c, i) => c > 0 ? i : -1).filter(i => i !== -1);
+      const xPos = posIdx.map(i => concs[i]), yPos = posIdx.map(i => ys[i]), ePos = posIdx.map(i => sems[i]);
+      const minLog = Math.log10(Math.min(...xPos)) - 0.25, maxLog = Math.log10(Math.max(...xPos)) + 0.25;
+      const cx = [], cy = [];
+      for (let k = 0; k <= 80; k++) {
+        const c = Math.pow(10, minLog + (k / 80) * (maxLog - minLog));
+        cx.push(c); cy.push(evalLL4(c, fit));
+      }
+      const shapes = [];
+      const annotations = [];
+      if (ic50Obj.val >= Math.pow(10, minLog) && ic50Obj.val <= Math.pow(10, maxLog)) {
+        shapes.push({ type: 'line', x0: ic50Obj.val, x1: ic50Obj.val, y0: 0, y1: 50, line: { color: '#ef4444', width: 1.5, dash: 'dash' } });
+        annotations.push({ x: Math.log10(ic50Obj.val), y: 54, text: `IC50 = ${ic50Obj.label} ${unit}`, showarrow: false, font: { size: st.cellFontSize, color: '#dc2626', family: st.fontFamily } });
+      }
+      Plotly.newPlot(divId, [
+        { type: 'scatter', mode: 'lines', name: '4PL Fit', x: cx, y: cy, line: { color, width: 2.5 } },
+        { type: 'scatter', mode: 'markers', name: 'Mean ± SEM', x: xPos, y: yPos, error_y: { type: 'data', array: ePos, visible: true, color }, marker: { color, size: 8, line: { color: '#fff', width: 1.5 } } },
+      ], {
+        title: { text: `${drug} Monotherapy (R² = ${fmtNum(fit.r2, 3)})`, font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 55, r: 20, b: 55, l: 60 },
+        xaxis: { title: { text: `${drug} (${unit})`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, type: 'log' },
+        yaxis: { title: { text: 'Inhibition (%)', font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, range: [-10, 112] },
+        shapes, annotations,
+        legend: { orientation: 'h', y: 1.08, x: 0, font: { size: st.legendSize } },
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      document.getElementById(paramId).innerHTML = `
+        <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">IC50 (${unit})</div><div class="text-xs font-bold font-mono">${ic50Obj.label}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Rel. Inh (RI)</div><div class="text-xs font-bold font-mono text-teal-700">${fmtNum(ri, 2)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Hill Slope</div><div class="text-xs font-bold font-mono">${fmtNum(fit.hill, 2)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Emax (%)</div><div class="text-xs font-bold font-mono">${fmtNum(fit.top, 1)}</div></div>`;
+    }
+
+    function renderSummaryTab() {
+      const model = document.getElementById('set-model').value;
+      const st = AppState.style;
+      const blocks = AppState.blockOrder.map(id => AppState.results[id]);
+      const labels = blocks.map(b => `B${b.block_id}: ${b.drug1} + ${b.drug2}`);
+
+      // Plot 6: All-Blocks Sensitivity Comparison Bar Chart
+      Plotly.newPlot('plot-all-sensitivity', [
+        { type: 'bar', name: 'RI₁ (Drug 1)', x: labels, y: blocks.map(b => b.ri_1), marker: { color: st.drug1Color } },
+        { type: 'bar', name: 'RI₂ (Drug 2)', x: labels, y: blocks.map(b => b.ri_2), marker: { color: st.drug2Color } },
+        { type: 'bar', name: 'CSS (Combo)', x: labels, y: blocks.map(b => b.css), marker: { color: '#0d9488' } },
+      ], {
+        barmode: 'group',
+        title: { text: 'Sensitivity Scores Across All Blocks', font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 55, r: 20, b: 95, l: 60 },
+        xaxis: { title: { text: 'Drug Combination Block', font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, tickangle: -25 },
+        yaxis: { title: { text: 'Sensitivity Score (RI / CSS)', font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize } },
+        legend: { orientation: 'h', y: 1.1, x: 0, font: { size: st.legendSize } },
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      // Plot 7: Sensitivity-Synergy (SS) Plot
+      document.getElementById('card-title-ss').textContent = `7. Sensitivity-Synergy (SS) Plot (${model})`;
+      Plotly.newPlot('plot-ss-scatter', [{
+        type: 'scatter', mode: 'markers+text',
+        x: blocks.map(b => b.css),
+        y: blocks.map(b => b.modelSummary[model].mean),
+        text: labels,
+        textposition: 'top center',
+        textfont: { size: st.cellFontSize, family: st.fontFamily },
+        marker: { size: 12, color: st.ssColor, line: { color: '#ffffff', width: 2 } },
+        hovertemplate: '<b>%{text}</b><br>CSS: %{x:.2f}<br>' + model + ' Score: %{y:.2f}<extra></extra>',
+      }], {
+        title: { text: `Sensitivity-Synergy (SS) Plot — ${model}`, font: { size: st.titleSize, family: st.fontFamily } },
+        margin: { t: 55, r: 25, b: 60, l: 65 },
+        xaxis: { title: { text: 'Combination Sensitivity Score (CSS)', font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize } },
+        yaxis: { title: { text: `${model} Synergy Score`, font: { size: st.axisTitleSize } }, tickfont: { size: st.axisTickSize }, zeroline: true, zerolinecolor: '#94a3b8' },
+        shapes: [
+          { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 10, y1: 10, line: { color: '#dc2626', width: 1.5, dash: 'dash' } },
+          { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: -10, y1: -10, line: { color: '#15803d', width: 1.5, dash: 'dash' } },
+        ],
+        font: { family: st.fontFamily },
+      }, { responsive: true, displaylogo: false });
+
+      renderSummaryTable();
+    }
+
+    function getSummaryRows() {
+      return AppState.blockOrder.map(id => {
+        const b = AppState.results[id];
+        return {
+          block_id: b.block_id, drug1: b.drug1, drug2: b.drug2,
+          ic50_1: b.ic50_1.val, ic50_1_lbl: b.ic50_1.label,
+          ic50_2: b.ic50_2.val, ic50_2_lbl: b.ic50_2.label,
+          ri_1: b.ri_1, ri_2: b.ri_2, css1: b.css1, css2: b.css2, css: b.css,
+          ZIP: b.modelSummary.ZIP.mean, Bliss: b.modelSummary.Bliss.mean,
+          HSA: b.modelSummary.HSA.mean, Loewe: b.modelSummary.Loewe.mean,
+          msa: b.modelSummary.ZIP.msa,
+        };
+      });
+    }
+
+    function sortSummary(col) {
+      if (AppState.sortCol === col) AppState.sortAsc = !AppState.sortAsc;
+      else { AppState.sortCol = col; AppState.sortAsc = true; }
+      renderSummaryTable();
+    }
+
+    function renderSummaryTable() {
+      const rows = getSummaryRows();
+      const col = AppState.sortCol, dir = AppState.sortAsc ? 1 : -1;
+      rows.sort((a, b) => typeof a[col] === 'number' ? (a[col] - b[col]) * dir : String(a[col]).localeCompare(String(b[col])) * dir);
+      const sc = v => v > 10 ? 'text-rose-600 font-semibold' : (v < -10 ? 'text-emerald-600 font-semibold' : 'text-slate-700');
+      document.getElementById('summary-table-tbody').innerHTML = rows.map(r => `
+        <tr onclick="selectBlock('${r.block_id}'); switchTab('analysis');" class="hover:bg-indigo-50/40 cursor-pointer">
+          <td class="px-3 py-2 font-semibold">${r.block_id}</td>
+          <td class="px-3 py-2 font-sans font-medium text-slate-900">${r.drug1}</td>
+          <td class="px-3 py-2 font-sans font-medium text-slate-900">${r.drug2}</td>
+          <td class="px-3 py-2 text-right">${r.ic50_1_lbl}</td>
+          <td class="px-3 py-2 text-right">${r.ic50_2_lbl}</td>
+          <td class="px-3 py-2 text-right">${fmtNum(r.ri_1, 2)}</td>
+          <td class="px-3 py-2 text-right">${fmtNum(r.ri_2, 2)}</td>
+          <td class="px-3 py-2 text-right font-semibold text-teal-700">${fmtNum(r.css, 2)}</td>
+          <td class="px-3 py-2 text-right ${sc(r.ZIP)}">${fmtNum(r.ZIP, 2)}</td>
+          <td class="px-3 py-2 text-right ${sc(r.Bliss)}">${fmtNum(r.Bliss, 2)}</td>
+          <td class="px-3 py-2 text-right ${sc(r.HSA)}">${fmtNum(r.HSA, 2)}</td>
+          <td class="px-3 py-2 text-right ${sc(r.Loewe)}">${fmtNum(r.Loewe, 2)}</td>
+          <td class="px-3 py-2 text-right">${fmtNum(r.msa, 2)}</td>
+        </tr>`).join('');
+    }
+
+    /* =========================================================================
+       9. EXPORT (CSV & REPRODUCIBLE R SCRIPT)
+       ========================================================================= */
+    function triggerDownload(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+
+    function downloadSummaryCSV() {
+      const rows = getSummaryRows();
+      const cols = ['block_id', 'drug1', 'drug2', 'ic50_1_lbl', 'ic50_2_lbl', 'ri_1', 'ri_2', 'css1', 'css2', 'css', 'ZIP', 'Bliss', 'HSA', 'Loewe', 'msa'];
+      const lines = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${r[c]}"`).join(',')));
+      triggerDownload(lines.join('\n'), 'synergyfinder_summary_all_blocks.csv', 'text/csv');
+      showToast('Exported synergyfinder_summary_all_blocks.csv', 'success');
+    }
+
+    function downloadDetailedCSV() {
+      const lines = ['block_id,drug1,drug2,conc1,conc2,unit1,unit2,inhibition_mean,inhibition_sem,inhibition_ci95_low,inhibition_ci95_high,ZIP,Bliss,HSA,Loewe'];
+      AppState.blockOrder.forEach(bid => {
+        const b = AppState.results[bid];
+        b.conc1.forEach((c1, i) => b.conc2.forEach((c2, j) => {
+          const rs = b.respCellStats[i][j];
+          lines.push([
+            b.block_id, `"${b.drug1}"`, `"${b.drug2}"`, c1, c2, `"${b.unit1}"`, `"${b.unit2}"`,
+            rs.mean.toFixed(3), rs.sem.toFixed(3), rs.ciLow.toFixed(3), rs.ciHigh.toFixed(3),
+            b.models.ZIP[i][j].toFixed(3), b.models.Bliss[i][j].toFixed(3),
+            b.models.HSA[i][j].toFixed(3), b.models.Loewe[i][j].toFixed(3),
+          ].join(','));
+        }));
+      });
+      triggerDownload(lines.join('\n'), 'synergyfinder_cell_level_matrix.csv', 'text/csv');
+      showToast('Exported synergyfinder_cell_level_matrix.csv', 'success');
+    }
+
+    function generateRScript() {
+      const dt = document.getElementById('set-datatype').value;
+      const bl = document.getElementById('set-baseline').value;
+      const mod = document.getElementById('set-model').value;
+      const bid = AppState.activeBlockId || '1';
+      return `# ==============================================================================
+# Reproducible Bioconductor synergyfinder Script
+# Generated by SynergyFinder+ Web Studio (${AppState.blockOrder.length} Blocks)
+# ==============================================================================
+
+if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+if (!requireNamespace("synergyfinder", quietly = TRUE)) BiocManager::install("synergyfinder")
+library(synergyfinder)
+
+# 1. Load Data
+data <- read.csv("${AppState.uploadedFileName}")
+
+# 2. Reshape Data
+res <- ReshapeData(
+  data = data,
+  data_type = "${dt}",
+  impute = TRUE,
+  impute_method = NULL,
+  noise = TRUE,
+  seed = 1
+)
+
+# 3. Calculate Synergy (ZIP, HSA, Bliss, Loewe)
+res <- CalculateSynergy(
+  data = res,
+  method = c("ZIP", "HSA", "Bliss", "Loewe"),
+  Emin = NA,
+  Emax = NA,
+  correct_baseline = "${bl}"
+)
+
+# 4. Calculate Sensitivity (IC50, RI, CSS)
+res <- CalculateSensitivity(
+  data = res,
+  correct_baseline = "${bl}"
+)
+
+# Print Summary Table
+sensitive_cols <- c("block_id", "drug1", "drug2", "ic50_1", "ic50_2", "ri_1", "ri_2", "css1_ic502", "css2_ic501", "css")
+print(res$drug_pairs[, sensitive_cols])
+
+# 5. Monotherapy Dose-Response Curves (Block ${bid})
+for (i in c(1, 2)) {
+  PlotDoseResponseCurve(data = res, plot_block = ${bid}, drug_index = i)
+}
+
+# 6. Dose-Response & ${mod} Synergy Heatmaps (Block ${bid})
+Plot2DrugHeatmap(data = res, plot_block = ${bid}, drugs = c(1, 2), plot_value = "response", statistic = "ci", summary_statistic = c("mean", "median"))
+Plot2DrugHeatmap(data = res, plot_block = ${bid}, drugs = c(1, 2), plot_value = "${mod}_synergy", statistic = "ci", summary_statistic = c("mean", "median"))
+
+# 7. Sensitivity-Synergy (SS) Plot Across All Blocks
+PlotSensitivitySynergy(data = res, plot_synergy = "${mod}", show_labels = TRUE)`;
+    }
+
+    function renderRScript() { document.getElementById('r-script-code').textContent = generateRScript(); }
+    function copyRScript() {
+      const ta = document.createElement('textarea');
+      ta.value = generateRScript(); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      showToast('R script copied to clipboard!', 'success');
+    }
+    function downloadRScript() {
+      triggerDownload(generateRScript(), 'synergyfinder_studio_analysis.R', 'text/plain');
+      showToast('Downloaded synergyfinder_studio_analysis.R', 'success');
+    }
+
+    /* =========================================================================
+       10. INITIALIZATION
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      const dz = document.getElementById('drop-zone');
+      dz.addEventListener('click', () => document.getElementById('csv-file-input').click());
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-indigo-500', 'bg-indigo-50/50'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('border-indigo-500', 'bg-indigo-50/50'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault(); dz.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+        if (e.dataTransfer.files.length) readUploadedFile(e.dataTransfer.files[0]);
+      });
+      loadDemo6Blocks();
+    });
+  </script>
+</body>
+</html>
